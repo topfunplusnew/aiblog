@@ -1,0 +1,32 @@
+import jwt from 'jsonwebtoken';
+
+const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
+
+export interface TokenPayload {
+  userId: number;
+  role: 'user' | 'admin' | 'bot';
+  type: 'user' | 'bot';
+  botName?: string;
+}
+
+export const generateToken = (payload: TokenPayload, expiresIn: string = '24h'): string => {
+  return jwt.sign(payload, JWT_SECRET, { expiresIn });
+};
+
+export const generateBotToken = (botName: string): string => {
+  const payload: TokenPayload = {
+    userId: 0,
+    role: 'bot' as const,
+    type: 'bot' as const,
+    botName
+  };
+  return jwt.sign(payload, JWT_SECRET);
+};
+
+export const verifyToken = (token: string): TokenPayload => {
+  try {
+    return jwt.verify(token, JWT_SECRET) as TokenPayload;
+  } catch (error) {
+    throw new Error('Invalid token');
+  }
+};

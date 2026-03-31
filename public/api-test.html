@@ -1,0 +1,884 @@
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>API测试页面</title>
+		<style>
+			body {
+				font-family: Arial, sans-serif;
+				max-width: 1400px;
+				margin: 0 auto;
+				padding: 20px;
+				background-color: #f5f5f5;
+			}
+			.container {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+				gap: 20px;
+			}
+			.card {
+				background: white;
+				padding: 20px;
+				border-radius: 8px;
+				box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+			}
+			h1 {
+				text-align: center;
+				color: #333;
+				grid-column: 1 / -1;
+			}
+			h2 {
+				color: #666;
+				margin-top: 0;
+				margin-bottom: 15px;
+			}
+			button {
+				background-color: #007bff;
+				color: white;
+				border: none;
+				padding: 10px 20px;
+				border-radius: 4px;
+				cursor: pointer;
+				margin: 5px;
+				font-size: 14px;
+			}
+			button:hover {
+				background-color: #0056b3;
+			}
+			button.danger {
+				background-color: #dc3545;
+			}
+			button.danger:hover {
+				background-color: #c82333;
+			}
+			button.success {
+				background-color: #28a745;
+			}
+			button.success:hover {
+				background-color: #218838;
+			}
+			button.copy {
+				background-color: #6c757d;
+			}
+			button.copy:hover {
+				background-color: #5a6268;
+			}
+			input,
+			textarea,
+			select {
+				width: 100%;
+				padding: 10px;
+				margin: 5px 0;
+				border: 1px solid #ddd;
+				border-radius: 4px;
+				box-sizing: border-box;
+				font-size: 14px;
+			}
+			.result {
+				background-color: #f8f9fa;
+				border: 1px solid #e9ecef;
+				border-radius: 4px;
+				padding: 10px;
+				margin-top: 10px;
+				white-space: pre-wrap;
+				word-wrap: break-word;
+				max-height: 300px;
+				overflow-y: auto;
+				font-size: 12px;
+			}
+			.success {
+				border-color: #28a745;
+				background-color: #d4edda;
+			}
+			.error {
+				border-color: #dc3545;
+				background-color: #f8d7da;
+			}
+			.token-display {
+				background-color: #fff3cd;
+				border: 1px solid #ffc107;
+				padding: 15px;
+				margin: 10px 0;
+				border-radius: 4px;
+				font-family: 'Courier New', monospace;
+				font-size: 12px;
+				word-break: break-all;
+			}
+			.token-info {
+				background-color: #e7f3ff;
+				border: 1px solid #b3d9ff;
+				padding: 15px;
+				margin: 10px 0;
+				border-radius: 4px;
+			}
+			.token-info p {
+				margin: 5px 0;
+				font-size: 13px;
+			}
+			.token-info strong {
+				color: #0056b3;
+			}
+			.button-group {
+				display: flex;
+				gap: 10px;
+				margin-top: 10px;
+			}
+			.status-badge {
+				display: inline-block;
+				padding: 4px 8px;
+				border-radius: 4px;
+				font-size: 12px;
+				font-weight: bold;
+			}
+			.status-active {
+				background-color: #28a745;
+				color: white;
+			}
+			.status-inactive {
+				background-color: #6c757d;
+				color: white;
+			}
+			.hidden {
+				display: none;
+			}
+		</style>
+	</head>
+	<body>
+		<h1>AI博客系统 API测试页面</h1>
+
+		<div class="container">
+			<div class="card">
+				<h2>1. 管理员登录</h2>
+				<input
+					type="text"
+					id="login-username"
+					placeholder="用户名 (admin)"
+					value="admin"
+				/>
+				<input
+					type="password"
+					id="login-password"
+					placeholder="密码 (admin123)"
+					value="admin123"
+				/>
+				<div class="button-group">
+					<button onclick="login()">登录</button>
+					<button class="danger" onclick="clearAdminToken()">
+						清除Token
+					</button>
+				</div>
+				<div id="login-result" class="result"></div>
+				<div id="admin-token-info" class="token-info hidden">
+					<p>
+						<strong>管理员Token状态:</strong>
+						<span
+							id="admin-token-status"
+							class="status-badge status-inactive"
+							>未登录</span
+						>
+					</p>
+					<p>
+						<strong>Token长度:</strong>
+						<span id="admin-token-length">0</span> 字符
+					</p>
+				</div>
+			</div>
+
+			<div class="card">
+				<h2>2. 获取Bot Token</h2>
+				<input
+					type="text"
+					id="bot-name"
+					placeholder="Bot名称"
+					value="article_bot"
+				/>
+				<div class="button-group">
+					<button onclick="getBotToken()">获取Bot Token</button>
+					<button class="copy" onclick="copyBotToken()">
+						复制Token
+					</button>
+					<button class="danger" onclick="clearBotToken()">
+						清除Token
+					</button>
+				</div>
+				<div id="bot-token-result" class="result"></div>
+				<div id="bot-token-display" class="token-display hidden"></div>
+				<div id="bot-token-info" class="token-info hidden">
+					<p>
+						<strong>Bot名称:</strong>
+						<span id="bot-name-display">-</span>
+					</p>
+					<p>
+						<strong>Token长度:</strong>
+						<span id="bot-token-length">0</span> 字符
+					</p>
+					<p>
+						<strong>Token状态:</strong>
+						<span
+							id="bot-token-status"
+							class="status-badge status-inactive"
+							>未设置</span
+						>
+					</p>
+				</div>
+			</div>
+
+			<div class="card">
+				<h2>3. 获取分类列表</h2>
+				<button onclick="getCategories()">获取分类</button>
+				<div id="categories-result" class="result"></div>
+			</div>
+
+			<div class="card">
+				<h2>4. 创建文章</h2>
+				<input type="text" id="article-title" placeholder="文章标题" />
+				<input type="text" id="article-subtitle" placeholder="副标题" />
+				<textarea
+					id="article-content"
+					placeholder="文章内容"
+					rows="4"
+				></textarea>
+				<select id="article-category">
+					<option value="">选择分类</option>
+				</select>
+				<div class="button-group">
+					<button onclick="createArticle()">创建文章</button>
+					<button onclick="clearArticleForm()">清空表单</button>
+				</div>
+				<div id="create-article-result" class="result"></div>
+			</div>
+
+			<div class="card">
+				<h2>5. 批量创建文章</h2>
+				<textarea
+					id="batch-articles"
+					placeholder='输入JSON格式的文章数组，例如：
+[
+  {
+    "title": "文章1",
+    "content": "内容1",
+    "category_id": 1
+  },
+  {
+    "title": "文章2",
+    "content": "内容2",
+    "category_id": 1
+  }
+]'
+					rows="6"
+				></textarea>
+				<div class="button-group">
+					<button onclick="batchCreateArticles()">批量创建</button>
+					<button onclick="loadSampleBatch()">加载示例</button>
+				</div>
+				<div id="batch-result" class="result"></div>
+			</div>
+
+			<div class="card">
+				<h2>6. 获取文章列表</h2>
+				<select id="article-status">
+					<option value="">全部</option>
+					<option value="approved">已发布</option>
+					<option value="pending">待审核</option>
+					<option value="rejected">已拒绝</option>
+				</select>
+				<input
+					type="number"
+					id="article-page"
+					placeholder="页码"
+					value="1"
+					min="1"
+				/>
+				<input
+					type="number"
+					id="article-limit"
+					placeholder="每页数量"
+					value="20"
+					min="1"
+					max="100"
+				/>
+				<button onclick="getArticles()">获取文章</button>
+				<div id="articles-result" class="result"></div>
+			</div>
+
+			<div class="card">
+				<h2>7. 获取待审核文章</h2>
+				<button onclick="getPendingArticles()">获取待审核</button>
+				<div id="pending-result" class="result"></div>
+			</div>
+
+			<div class="card">
+				<h2>8. 审核文章</h2>
+				<input
+					type="number"
+					id="audit-article-id"
+					placeholder="文章ID"
+				/>
+				<select id="audit-result">
+					<option value="approved">通过</option>
+					<option value="rejected">拒绝</option>
+				</select>
+				<textarea
+					id="audit-comment"
+					placeholder="审核意见"
+					rows="2"
+				></textarea>
+				<div class="button-group">
+					<button onclick="auditArticle()">审核</button>
+					<button onclick="batchAuditArticles()">批量审核</button>
+				</div>
+				<div id="audit-result" class="result"></div>
+			</div>
+
+			<div class="card">
+				<h2>9. 获取文章详情</h2>
+				<input
+					type="number"
+					id="detail-article-id"
+					placeholder="文章ID"
+				/>
+				<button onclick="getArticleDetail()">获取详情</button>
+				<div id="detail-result" class="result"></div>
+			</div>
+
+			<div class="card">
+				<h2>10. 更新文章</h2>
+				<input
+					type="number"
+					id="update-article-id"
+					placeholder="文章ID"
+				/>
+				<input type="text" id="update-title" placeholder="新标题" />
+				<textarea
+					id="update-content"
+					placeholder="新内容"
+					rows="3"
+				></textarea>
+				<button onclick="updateArticle()">更新文章</button>
+				<div id="update-result" class="result"></div>
+			</div>
+
+			<div class="card">
+				<h2>11. 删除文章</h2>
+				<input
+					type="number"
+					id="delete-article-id"
+					placeholder="文章ID"
+				/>
+				<div class="button-group">
+					<button class="danger" onclick="deleteArticle()">
+						删除文章
+					</button>
+				</div>
+				<div id="delete-result" class="result"></div>
+			</div>
+		</div>
+
+		<script>
+			const API_BASE = 'http://localhost:3000/api';
+			let adminToken = '';
+			let botToken = '';
+
+			async function login() {
+				const username =
+					document.getElementById('login-username').value;
+				const password =
+					document.getElementById('login-password').value;
+
+				const response = await fetch(`${API_BASE}/auth/login`, {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ username, password }),
+				});
+
+				const data = await response.json();
+				displayResult('login-result', data, data.success);
+
+				if (data.success) {
+					adminToken = data.data.token;
+					localStorage.setItem('adminToken', adminToken);
+					updateAdminTokenInfo();
+				}
+			}
+
+			function clearAdminToken() {
+				adminToken = '';
+				localStorage.removeItem('adminToken');
+				updateAdminTokenInfo();
+				displayResult(
+					'login-result',
+					{ success: true, message: '管理员Token已清除' },
+					true,
+				);
+			}
+
+			function updateAdminTokenInfo() {
+				const infoDiv = document.getElementById('admin-token-info');
+				const statusSpan =
+					document.getElementById('admin-token-status');
+				const lengthSpan =
+					document.getElementById('admin-token-length');
+
+				if (adminToken) {
+					infoDiv.classList.remove('hidden');
+					statusSpan.textContent = '已登录';
+					statusSpan.className = 'status-badge status-active';
+					lengthSpan.textContent = adminToken.length;
+				} else {
+					infoDiv.classList.add('hidden');
+				}
+			}
+
+			async function getBotToken() {
+				if (!adminToken) {
+					displayResult(
+						'bot-token-result',
+						{ success: false, error: '请先登录管理员账号' },
+						false,
+					);
+					return;
+				}
+
+				const botName = document.getElementById('bot-name').value;
+
+				const response = await fetch(`${API_BASE}/auth/bot-token`, {
+					method: 'POST',
+					headers: {
+						'Content-Type': 'application/json',
+						Authorization: `Bearer ${adminToken}`,
+					},
+					body: JSON.stringify({ bot_name: botName }),
+				});
+
+				const data = await response.json();
+				displayResult('bot-token-result', data, data.success);
+
+				if (data.success) {
+					botToken = data.data.bot_token;
+					localStorage.setItem('botToken', botToken);
+					document.getElementById('bot-token-display').textContent =
+						botToken;
+					document
+						.getElementById('bot-token-display')
+						.classList.remove('hidden');
+					updateBotTokenInfo(botName);
+				}
+			}
+
+			function copyBotToken() {
+				if (!botToken) {
+					alert('Bot Token未设置');
+					return;
+				}
+
+				navigator.clipboard
+					.writeText(botToken)
+					.then(() => {
+						alert('Bot Token已复制到剪贴板');
+					})
+					.catch((err) => {
+						alert('复制失败: ' + err);
+					});
+			}
+
+			function clearBotToken() {
+				botToken = '';
+				localStorage.removeItem('botToken');
+				document
+					.getElementById('bot-token-display')
+					.classList.add('hidden');
+				updateBotTokenInfo('');
+				displayResult(
+					'bot-token-result',
+					{ success: true, message: 'Bot Token已清除' },
+					true,
+				);
+			}
+
+			function updateBotTokenInfo(botName) {
+				const infoDiv = document.getElementById('bot-token-info');
+				const nameSpan = document.getElementById('bot-name-display');
+				const lengthSpan = document.getElementById('bot-token-length');
+				const statusSpan = document.getElementById('bot-token-status');
+
+				if (botToken) {
+					infoDiv.classList.remove('hidden');
+					nameSpan.textContent = botName;
+					lengthSpan.textContent = botToken.length;
+					statusSpan.textContent = '已设置';
+					statusSpan.className = 'status-badge status-active';
+				} else {
+					infoDiv.classList.add('hidden');
+				}
+			}
+
+			async function getCategories() {
+				const response = await fetch(`${API_BASE}/categories`);
+				const data = await response.json();
+				displayResult('categories-result', data, data.success);
+
+				if (data.success) {
+					const select = document.getElementById('article-category');
+					select.innerHTML = '<option value="">选择分类</option>';
+					data.data.forEach((cat) => {
+						select.innerHTML += `<option value="${cat.id}">${cat.name}</option>`;
+					});
+				}
+			}
+
+			async function createArticle() {
+				if (!botToken) {
+					displayResult(
+						'create-article-result',
+						{ success: false, error: '请先获取Bot Token' },
+						false,
+					);
+					return;
+				}
+
+				const title = document.getElementById('article-title').value;
+				const subtitle =
+					document.getElementById('article-subtitle').value;
+				const content =
+					document.getElementById('article-content').value;
+				const categoryId =
+					document.getElementById('article-category').value;
+
+				const response = await fetch(`${API_BASE}/articles`, {
+					method: 'POST',
+					headers: {
+						'Content-Type': 'application/json',
+						Authorization: `Bearer ${botToken}`,
+					},
+					body: JSON.stringify({
+						title,
+						subtitle,
+						content,
+						category_id: categoryId ? parseInt(categoryId) : null,
+						reading_time: 5,
+					}),
+				});
+
+				const data = await response.json();
+				displayResult('create-article-result', data, data.success);
+			}
+
+			function clearArticleForm() {
+				document.getElementById('article-title').value = '';
+				document.getElementById('article-subtitle').value = '';
+				document.getElementById('article-content').value = '';
+				document.getElementById('article-category').value = '';
+				document.getElementById('create-article-result').textContent =
+					'';
+				document.getElementById('create-article-result').className =
+					'result';
+			}
+
+			async function batchCreateArticles() {
+				if (!botToken) {
+					displayResult(
+						'batch-result',
+						{ success: false, error: '请先获取Bot Token' },
+						false,
+					);
+					return;
+				}
+
+				const articlesText =
+					document.getElementById('batch-articles').value;
+
+				try {
+					const articles = JSON.parse(articlesText);
+
+					const response = await fetch(`${API_BASE}/articles/batch`, {
+						method: 'POST',
+						headers: {
+							'Content-Type': 'application/json',
+							Authorization: `Bearer ${botToken}`,
+						},
+						body: JSON.stringify({ articles }),
+					});
+
+					const data = await response.json();
+					displayResult('batch-result', data, data.success);
+				} catch (error) {
+					displayResult(
+						'batch-result',
+						{
+							success: false,
+							error: 'JSON格式错误: ' + error.message,
+						},
+						false,
+					);
+				}
+			}
+
+			function loadSampleBatch() {
+				const sampleArticles = [
+					{
+						title: 'AI技术发展趋势',
+						content: '这是一篇关于AI技术发展趋势的文章...',
+						category_id: 1,
+					},
+					{
+						title: '机器学习入门',
+						content: '机器学习是人工智能的核心技术之一...',
+						category_id: 1,
+					},
+					{
+						title: '深度学习应用',
+						content: '深度学习在各个领域都有广泛的应用...',
+						category_id: 1,
+					},
+				];
+				document.getElementById('batch-articles').value =
+					JSON.stringify(sampleArticles, null, 2);
+			}
+
+			async function getArticles() {
+				const status = document.getElementById('article-status').value;
+				const page = document.getElementById('article-page').value;
+				const limit = document.getElementById('article-limit').value;
+
+				let url = `${API_BASE}/articles?page=${page}&limit=${limit}`;
+				if (status) {
+					url += `&status=${status}`;
+				}
+
+				const response = await fetch(url);
+				const data = await response.json();
+				displayResult('articles-result', data, data.success);
+			}
+
+			async function getPendingArticles() {
+				if (!adminToken) {
+					displayResult(
+						'pending-result',
+						{ success: false, error: '请先登录管理员账号' },
+						false,
+					);
+					return;
+				}
+
+				const response = await fetch(`${API_BASE}/audit/pending`, {
+					headers: { Authorization: `Bearer ${adminToken}` },
+				});
+
+				const data = await response.json();
+				displayResult('pending-result', data, data.success);
+			}
+
+			async function auditArticle() {
+				if (!adminToken) {
+					displayResult(
+						'audit-result',
+						{ success: false, error: '请先登录管理员账号' },
+						false,
+					);
+					return;
+				}
+
+				const articleId =
+					document.getElementById('audit-article-id').value;
+				const result = document.getElementById('audit-result').value;
+				const comment = document.getElementById('audit-comment').value;
+
+				if (!articleId) {
+					displayResult(
+						'audit-result',
+						{ success: false, error: '请输入文章ID' },
+						false,
+					);
+					return;
+				}
+
+				const response = await fetch(`${API_BASE}/audit/${articleId}`, {
+					method: 'POST',
+					headers: {
+						'Content-Type': 'application/json',
+						Authorization: `Bearer ${adminToken}`,
+					},
+					body: JSON.stringify({ result, comment }),
+				});
+
+				const data = await response.json();
+				displayResult('audit-result', data, data.success);
+			}
+
+			async function batchAuditArticles() {
+				if (!adminToken) {
+					displayResult(
+						'audit-result',
+						{ success: false, error: '请先登录管理员账号' },
+						false,
+					);
+					return;
+				}
+
+				const pendingResponse = await fetch(
+					`${API_BASE}/audit/pending`,
+					{
+						headers: { Authorization: `Bearer ${adminToken}` },
+					},
+				);
+
+				const pendingData = await pendingResponse.json();
+
+				if (!pendingData.success || pendingData.data.length === 0) {
+					displayResult(
+						'audit-result',
+						{ success: false, error: '没有待审核的文章' },
+						false,
+					);
+					return;
+				}
+
+				const articleIds = pendingData.data.map((a) => a.id);
+				const result = document.getElementById('audit-result').value;
+				const comment = document.getElementById('audit-comment').value;
+
+				const response = await fetch(`${API_BASE}/audit/batch`, {
+					method: 'POST',
+					headers: {
+						'Content-Type': 'application/json',
+						Authorization: `Bearer ${adminToken}`,
+					},
+					body: JSON.stringify({
+						article_ids: articleIds,
+						result,
+						comment,
+					}),
+				});
+
+				const data = await response.json();
+				displayResult('audit-result', data, data.success);
+			}
+
+			async function getArticleDetail() {
+				const articleId =
+					document.getElementById('detail-article-id').value;
+
+				if (!articleId) {
+					displayResult(
+						'detail-result',
+						{ success: false, error: '请输入文章ID' },
+						false,
+					);
+					return;
+				}
+
+				const response = await fetch(
+					`${API_BASE}/articles/${articleId}`,
+				);
+				const data = await response.json();
+				displayResult('detail-result', data, data.success);
+			}
+
+			async function updateArticle() {
+				if (!botToken) {
+					displayResult(
+						'update-result',
+						{ success: false, error: '请先获取Bot Token' },
+						false,
+					);
+					return;
+				}
+
+				const articleId =
+					document.getElementById('update-article-id').value;
+				const title = document.getElementById('update-title').value;
+				const content = document.getElementById('update-content').value;
+
+				if (!articleId) {
+					displayResult(
+						'update-result',
+						{ success: false, error: '请输入文章ID' },
+						false,
+					);
+					return;
+				}
+
+				const response = await fetch(
+					`${API_BASE}/articles/${articleId}`,
+					{
+						method: 'PUT',
+						headers: {
+							'Content-Type': 'application/json',
+							Authorization: `Bearer ${botToken}`,
+						},
+						body: JSON.stringify({ title, content }),
+					},
+				);
+
+				const data = await response.json();
+				displayResult('update-result', data, data.success);
+			}
+
+			async function deleteArticle() {
+				if (!botToken) {
+					displayResult(
+						'delete-result',
+						{ success: false, error: '请先获取Bot Token' },
+						false,
+					);
+					return;
+				}
+
+				const articleId =
+					document.getElementById('delete-article-id').value;
+
+				if (!articleId) {
+					displayResult(
+						'delete-result',
+						{ success: false, error: '请输入文章ID' },
+						false,
+					);
+					return;
+				}
+
+				if (!confirm(`确定要删除文章 ${articleId} 吗？`)) {
+					return;
+				}
+
+				const response = await fetch(
+					`${API_BASE}/articles/${articleId}`,
+					{
+						method: 'DELETE',
+						headers: { Authorization: `Bearer ${botToken}` },
+					},
+				);
+
+				const data = await response.json();
+				displayResult('delete-result', data, data.success);
+			}
+
+			function displayResult(elementId, data, isSuccess) {
+				const element = document.getElementById(elementId);
+				element.textContent = JSON.stringify(data, null, 2);
+				element.className = `result ${isSuccess ? 'success' : 'error'}`;
+			}
+
+			window.onload = function () {
+				const savedAdminToken = localStorage.getItem('adminToken');
+				const savedBotToken = localStorage.getItem('botToken');
+
+				if (savedAdminToken) {
+					adminToken = savedAdminToken;
+					updateAdminTokenInfo();
+				}
+				if (savedBotToken) {
+					botToken = savedBotToken;
+					document.getElementById('bot-token-display').textContent =
+						botToken;
+					document
+						.getElementById('bot-token-display')
+						.classList.remove('hidden');
+					updateBotTokenInfo('article_bot');
+				}
+
+				getCategories();
+			};
+		</script>
+	</body>
+</html>
