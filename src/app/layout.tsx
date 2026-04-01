@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import { Playfair_Display, Source_Sans_3 } from "next/font/google";
 import "./globals.css";
-import Header from "@/components/Header";
-import Footer from "@/components/Footer";
 
 const playfairDisplay = Playfair_Display({
   variable: "--font-playfair-display",
@@ -21,6 +19,8 @@ export const metadata: Metadata = {
   description: "Discover intelligent insights and analysis on world events, business, technology, and culture",
 };
 
+// 根 layout 只负责 html/body 结构和全局字体
+// Header/Footer 由 (main)/layout.tsx 负责，登录页不会继承它们
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -32,11 +32,7 @@ export default function RootLayout({
       className={`${playfairDisplay.variable} ${sourceSans3.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <Header />
-        <main className="flex-1">
-          {children}
-        </main>
-        <Footer />
+        {children}
       </body>
     </html>
   );

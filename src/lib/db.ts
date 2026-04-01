@@ -5,58 +5,101 @@ import bcrypt from 'bcryptjs';
 const dbPath = path.join(process.cwd(), 'data', 'blog.db');
 const db = new Database(dbPath);
 
+// 启用 WAL 模式，提升并发读写性能
 db.pragma('journal_mode = WAL');
 
+// =============================================
+// 数据结构定义
+// =============================================
+
+/** 用户信息 */
 export interface User {
+  /** 用户唯一ID */
   id: number;
+  /** 用户名 */
   username: string;
+  /** 邮箱 */
   email: string;
+  /** 密码（bcrypt加密） */
   password: string;
+  /** 角色：user=普通用户 / admin=管理员 */
   role: string;
+  /** 账号创建时间 */
   created_at: string;
 }
 
+/** 文章分类 */
 export interface Category {
+  /** 分类唯一ID */
   id: number;
+  /** 分类名称 */
   name: string;
+  /** 分类描述 */
   description: string | null;
+  /** 排序权重，数字越小越靠前 */
   sort_order: number;
 }
 
+/** 文章信息 */
 export interface Article {
+  /** 文章唯一ID */
   id: number;
+  /** 所属分类ID，创建时为空，审核时由管理员标注 */
   category_id: number | null;
-  title: string;
-  subtitle: string | null;
-  content: string;
-  author_id: number | null;
+  /** 文章标题（可为空） */
+  title: string | null;
+  /** 文章来源（如：新浪科技、36氪等），页面展示时作为主要标识 */
+  source: string | null;
+  /** 封面图片URL */
   cover_image: string | null;
+  /** 文章正文内容（支持HTML格式） */
+  content: string;
+  /** 审核状态：pending=待审核 / approved=已发布 / rejected=已拒绝 */
   status: 'pending' | 'approved' | 'rejected';
-  submit_time: string;
-  publish_time: string | null;
-  reading_time: number;
+  /** 文章创建时间 */
   created_at: string;
+  /** 最后更新时间 */
   updated_at: string;
 }
 
+/** 审核日志 */
 export interface AuditLog {
+  /** 日志唯一ID */
   id: number;
+  /** 被审核的文章ID */
   article_id: number;
+  /** 审核人员的用户ID */
   auditor_id: number;
+  /** 审核时标注的分类ID */
+  category_id: number | null;
+  /** 审核结果：approved=通过 / rejected=拒绝 */
   audit_result: 'approved' | 'rejected';
+  /** 审核备注 */
   audit_comment: string | null;
+  /** 审核操作时间 */
   audit_time: string;
 }
 
+/** Bot令牌（自动化脚本访问凭证） */
 export interface BotToken {
+  /** 令牌唯一ID */
   id: number;
+  /** Bot名称，用于区分不同的自动化脚本 */
   bot_name: string;
+  /** 访问令牌（永久有效，除非手动停用） */
   token: string;
+  /** 令牌创建时间 */
   created_at: string;
+  /** 是否启用 */
   is_active: boolean;
 }
 
+// =============================================
+// 数据库操作方法
+// =============================================
+
 export const dbOperations = {
+  // ---------- 用户相关操作 ----------
   user: {
     findByUsername: (username: string): User | undefined => {
       const stmt = db.prepare('SELECT * FROM users WHERE username = ?');
@@ -88,6 +131,7 @@ export const dbOperations = {
     }
   },
 
+  // ---------- 分类相关操作 ----------
   category: {
     getAll: (): Category[] => {
       const stmt = db.prepare('SELECT * FROM categories ORDER BY sort_order');
@@ -140,7 +184,9 @@ export const dbOperations = {
     }
   },
 
+  // ---------- 文章相关操作 ----------
   article: {
+    /** 获取文章列表，可按状态筛选 */
     getAll: (status?: 'approved' | 'pending' | 'rejected'): Article[] => {
       let query = 'SELECT * FROM articles';
       const params: any[] = [];
@@ -161,57 +207,62 @@ export const dbOperations = {
       return stmt.get(id) as Article | undefined;
     },
 
+    /** 创建文章（Bot脚本调用，content 必填，其余可选） */
     create: (data: {
-      category_id?: number;
-      title: string;
-      subtitle?: string;
-      content: string;
-      author_id?: number;
+      title?: string;
+      source?: string;
       cover_image?: string;
-      reading_time?: number;
+      content: string;
     }): Article => {
       const stmt = db.prepare(`
-        INSERT INTO articles (category_id, title, subtitle, content, author_id, cover_image, reading_time)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO articles (title, source, cover_image, content)
+        VALUES (?, ?, ?, ?)
       `);
       const result = stmt.run(
-        data.category_id || null,
-        data.title,
-        data.subtitle || null,
-        data.content,
-        data.author_id || null,
+        data.title || null,
+        data.source || null,
         data.cover_image || null,
-        data.reading_time || 0
+        data.content
       );
       return dbOperations.article.findById(result.lastInsertRowid as number)!;
     },
 
-    update: (id: number, data: Partial<Article>): boolean => {
+    /** 更新文章内容 */
+    update: (id: number, data: {
+      title?: string;
+      source?: string;
+      cover_image?: string;
+      content?: string;
+      category_id?: number;
+    }): boolean => {
       const fields: string[] = [];
       const params: any[] = [];
 
-      Object.keys(data).forEach(key => {
-        if (key !== 'id' && key !== 'created_at') {
-          fields.push(`${key} = ?`);
-          params.push(data[key as keyof Article]);
-        }
-      });
+      if (data.title !== undefined) { fields.push('title = ?'); params.push(data.title); }
+      if (data.source !== undefined) { fields.push('source = ?'); params.push(data.source); }
+      if (data.cover_image !== undefined) { fields.push('cover_image = ?'); params.push(data.cover_image); }
+      if (data.content !== undefined) { fields.push('content = ?'); params.push(data.content); }
+      if (data.category_id !== undefined) { fields.push('category_id = ?'); params.push(data.category_id); }
 
       if (fields.length === 0) return false;
 
+      // 同步更新 updated_at 时间戳
+      fields.push('updated_at = CURRENT_TIMESTAMP');
       params.push(id);
+
       const stmt = db.prepare(`UPDATE articles SET ${fields.join(', ')} WHERE id = ?`);
       const result = stmt.run(...params);
       return result.changes > 0;
     },
 
-    updateStatus: (id: number, status: 'approved' | 'rejected', publishTime?: string): boolean => {
+    /** 更新文章审核状态 */
+    updateStatus: (id: number, status: 'approved' | 'rejected'): boolean => {
       const stmt = db.prepare(`
-        UPDATE articles 
-        SET status = ?, publish_time = ?
+        UPDATE articles
+        SET status = ?, updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `);
-      const result = stmt.run(status, publishTime || null, id);
+      const result = stmt.run(status, id);
       return result.changes > 0;
     },
 
@@ -221,17 +272,44 @@ export const dbOperations = {
       return result.changes > 0;
     },
 
-    getWithCategory: (status?: 'approved' | 'pending' | 'rejected'): (Article & { category_name?: string })[] => {
+    /** 获取文章列表，同时附带分类名称（用于前端展示）
+     *  支持按状态、分类、关键词过滤
+     */
+    getWithCategory: (options?: {
+      /** 审核状态过滤 */
+      status?: 'approved' | 'pending' | 'rejected';
+      /** 分类 ID 过滤 */
+      categoryId?: number;
+      /** 模糊搜索关键词（匹配标题、来源、正文） */
+      searchQuery?: string;
+    }): (Article & { category_name?: string })[] => {
       let query = `
-        SELECT a.*, c.name as category_name 
-        FROM articles a 
+        SELECT a.*, c.name as category_name
+        FROM articles a
         LEFT JOIN categories c ON a.category_id = c.id
       `;
       const params: any[] = [];
+      const conditions: string[] = [];
 
-      if (status) {
-        query += ' WHERE a.status = ?';
-        params.push(status);
+      if (options?.status) {
+        conditions.push('a.status = ?');
+        params.push(options.status);
+      }
+
+      if (options?.categoryId) {
+        conditions.push('a.category_id = ?');
+        params.push(options.categoryId);
+      }
+
+      if (options?.searchQuery?.trim()) {
+        // 对标题、来源、正文做模糊匹配（LIKE 忽略大小写）
+        conditions.push('(a.title LIKE ? OR a.source LIKE ? OR a.content LIKE ?)');
+        const like = `%${options.searchQuery.trim()}%`;
+        params.push(like, like, like);
+      }
+
+      if (conditions.length > 0) {
+        query += ' WHERE ' + conditions.join(' AND ');
       }
 
       query += ' ORDER BY a.created_at DESC';
@@ -241,13 +319,21 @@ export const dbOperations = {
     }
   },
 
+  // ---------- 审核日志相关操作 ----------
   audit: {
-    create: (articleId: number, auditorId: number, auditResult: 'approved' | 'rejected', comment?: string): AuditLog => {
+    /** 创建审核记录，同时可设置文章分类 */
+    create: (
+      articleId: number,
+      auditorId: number,
+      auditResult: 'approved' | 'rejected',
+      comment?: string,
+      categoryId?: number
+    ): AuditLog => {
       const stmt = db.prepare(`
-        INSERT INTO audit_logs (article_id, auditor_id, audit_result, audit_comment)
-        VALUES (?, ?, ?, ?)
+        INSERT INTO audit_logs (article_id, auditor_id, category_id, audit_result, audit_comment)
+        VALUES (?, ?, ?, ?, ?)
       `);
-      const result = stmt.run(articleId, auditorId, auditResult, comment || null);
+      const result = stmt.run(articleId, auditorId, categoryId || null, auditResult, comment || null);
       return dbOperations.audit.findById(result.lastInsertRowid as number)!;
     },
 
@@ -262,6 +348,7 @@ export const dbOperations = {
     }
   },
 
+  // ---------- Bot令牌相关操作 ----------
   bot: {
     findByToken: (token: string): BotToken | undefined => {
       const stmt = db.prepare('SELECT * FROM bot_tokens WHERE token = ? AND is_active = 1');
@@ -284,7 +371,7 @@ export const dbOperations = {
 
     updateToken: (botName: string, token: string): boolean => {
       const stmt = db.prepare(`
-        UPDATE bot_tokens 
+        UPDATE bot_tokens
         SET token = ?, is_active = 1
         WHERE bot_name = ?
       `);

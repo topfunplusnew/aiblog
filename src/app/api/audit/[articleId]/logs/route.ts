@@ -7,7 +7,7 @@ interface RouteContext {
   params: Promise<{ articleId: string }>;
 }
 
-export async function GET(req: Request, context: RouteContext) {
+export async function GET(req: NextRequest, context: RouteContext) {
   const authResult = await adminMiddleware(req);
   
   if (authResult instanceof NextResponse) {

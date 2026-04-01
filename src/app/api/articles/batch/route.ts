@@ -3,9 +3,13 @@ import { adminOrBotMiddleware } from '@/lib/auth';
 import { dbOperations } from '@/lib/db';
 import { successResponse, invalidParamsResponse } from '@/lib/response';
 
+/** 批量创建文章（仅 Bot 脚本或管理员可调用）
+ *  请求体：{ articles: Array<{ title?, source?, content, cover_image? }> }
+ *  每篇文章 content 为必填，其余可选
+ */
 export async function POST(req: NextRequest) {
   const authResult = await adminOrBotMiddleware(req);
-  
+
   if (authResult instanceof NextResponse) {
     return authResult;
   }
@@ -15,31 +19,29 @@ export async function POST(req: NextRequest) {
     const { articles } = body;
 
     if (!articles || !Array.isArray(articles) || articles.length === 0) {
-      return NextResponse.json(invalidParamsResponse('Articles array is required'));
+      return NextResponse.json(invalidParamsResponse('articles 数组为必填项且不能为空'));
     }
 
     const results = {
-      total: articles.length,
-      success: 0,
-      failed: 0,
-      article_ids: [] as number[]
+      total: articles.length,   // 总数
+      success: 0,               // 成功数
+      failed: 0,                // 失败数
+      article_ids: [] as number[] // 成功创建的文章ID列表
     };
 
     for (const articleData of articles) {
       try {
-        if (!articleData.title || !articleData.content) {
+        // 每篇文章只校验正文内容是否存在
+        if (!articleData.content) {
           results.failed++;
           continue;
         }
 
         const article = dbOperations.article.create({
           title: articleData.title,
-          subtitle: articleData.subtitle,
-          content: articleData.content,
-          category_id: articleData.category_id,
+          source: articleData.source,
           cover_image: articleData.cover_image,
-          reading_time: articleData.reading_time,
-          author_id: authResult.userId
+          content: articleData.content,
         });
 
         results.success++;
@@ -49,7 +51,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json(successResponse(results, 'Batch create completed'));
+    return NextResponse.json(successResponse(results, '批量创建完成'));
   } catch (error) {
     return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
   }

@@ -6,35 +6,33 @@ import Link from 'next/link';
 
 interface Article {
   id: number;
-  title: string;
-  subtitle: string | null;
+  title: string | null;
+  source: string | null;
   content: string;
   status: 'pending' | 'approved' | 'rejected';
-  submit_time: string;
+  created_at: string;
   category_name?: string;
 }
 
-interface AuditLog {
+interface Category {
   id: number;
-  article_id: number;
-  auditor_id: number;
-  audit_result: 'approved' | 'rejected';
-  audit_comment: string | null;
-  audit_time: string;
+  name: string;
 }
 
 export default function AuditPage() {
   const [articles, setArticles] = useState<Article[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [auditingId, setAuditingId] = useState<number | null>(null);
   const [comment, setComment] = useState('');
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
 
   useEffect(() => {
-    checkAuthAndFetchArticles();
+    checkAuthAndFetchData();
   }, []);
 
-  const checkAuthAndFetchArticles = async () => {
+  const checkAuthAndFetchData = async () => {
     try {
       const token = localStorage.getItem('token');
       if (!token) {
@@ -42,11 +40,8 @@ export default function AuditPage() {
         return;
       }
 
-      // Check if user is admin
       const meResponse = await fetch('/api/auth/me', {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
+        headers: { 'Authorization': `Bearer ${token}` },
       });
 
       if (!meResponse.ok) {
@@ -54,7 +49,7 @@ export default function AuditPage() {
           localStorage.removeItem('token');
           redirect('/login');
         } else {
-          throw new Error('Failed to check user role');
+          throw new Error('Authentication failed');
         }
         return;
       }
@@ -65,21 +60,24 @@ export default function AuditPage() {
         return;
       }
 
-      // Fetch pending articles
-      const articlesResponse = await fetch('/api/audit/pending', {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
+      const [articlesResponse, categoriesResponse] = await Promise.all([
+        fetch('/api/audit/pending', {
+          headers: { 'Authorization': `Bearer ${token}` },
+        }),
+        fetch('/api/categories'),
+      ]);
 
-      if (!articlesResponse.ok) {
-        throw new Error('Failed to fetch articles');
-      }
+      if (!articlesResponse.ok) throw new Error('Failed to fetch articles');
 
       const articlesData = await articlesResponse.json();
-      setArticles(articlesData.data || []);
+      const categoriesData = await categoriesResponse.json();
+
+      // /api/audit/pending 返回分页结构：{ data: { data: [...], pagination: {...} } }
+      // 取内层的 data 数组，避免 .map is not a function
+      setArticles(articlesData.data?.data || []);
+      setCategories(categoriesData.data || []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'An unknown error occurred');
+      setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
       setLoading(false);
     }
@@ -88,10 +86,7 @@ export default function AuditPage() {
   const handleAudit = async (articleId: number, result: 'approved' | 'rejected') => {
     try {
       const token = localStorage.getItem('token');
-      if (!token) {
-        redirect('/login');
-        return;
-      }
+      if (!token) { redirect('/login'); return; }
 
       const response = await fetch(`/api/audit/${articleId}`, {
         method: 'POST',
@@ -102,19 +97,30 @@ export default function AuditPage() {
         body: JSON.stringify({
           result,
           comment,
+          ...(selectedCategoryId ? { category_id: parseInt(selectedCategoryId) } : {}),
         }),
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to submit audit');
-      }
+      if (!response.ok) throw new Error('Audit failed');
 
-      // Refresh articles list
-      checkAuthAndFetchArticles();
+      checkAuthAndFetchData();
       setAuditingId(null);
       setComment('');
+      setSelectedCategoryId('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'An unknown error occurred');
+      setError(err instanceof Error ? err.message : 'Unknown error');
+    }
+  };
+
+  const toggleAuditPanel = (articleId: number) => {
+    if (auditingId === articleId) {
+      setAuditingId(null);
+      setComment('');
+      setSelectedCategoryId('');
+    } else {
+      setAuditingId(articleId);
+      setComment('');
+      setSelectedCategoryId('');
     }
   };
 
@@ -131,9 +137,9 @@ export default function AuditPage() {
   if (error) {
     return (
       <div className="container mx-auto px-4 py-8">
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded" role="alert">
-          <strong className="font-bold">Error:</strong>
-          <span className="block sm:inline"> {error}</span>
+        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
+          <strong className="font-bold">Error: </strong>
+          <span>{error}</span>
         </div>
       </div>
     );
@@ -142,72 +148,98 @@ export default function AuditPage() {
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">Article Audit</h1>
-        <Link href="/" className="text-blue-600 hover:underline">
-          Back to Home
-        </Link>
+        <h1 className="text-2xl font-bold">Article Review</h1>
+        <div className="flex gap-4">
+          <Link href="/admin/categories" className="text-sm text-blue-600 hover:underline">
+            Manage Categories
+          </Link>
+          <Link href="/" className="text-sm text-gray-600 hover:underline">
+            ← Back to Home
+          </Link>
+        </div>
       </div>
 
       <div className="bg-white rounded-lg shadow-md p-6">
-        <h2 className="text-xl font-semibold mb-4">Pending Articles</h2>
-        
+        <h2 className="text-xl font-semibold mb-4">
+          Pending Articles
+          <span className="ml-2 text-sm font-normal text-gray-500">({articles.length} total)</span>
+        </h2>
+
         {articles.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
-            No pending articles to audit
-          </div>
+          <div className="text-center py-8 text-gray-500">No pending articles</div>
         ) : (
           <div className="space-y-4">
             {articles.map((article) => (
               <div key={article.id} className="border border-gray-200 rounded-lg p-4 hover:shadow-sm transition-shadow">
                 <div className="flex justify-between items-start mb-2">
-                  <h3 className="text-lg font-medium">{article.title}</h3>
+                  <div>
+                    {article.source && (
+                      <p className="text-xs text-gray-400 mb-1">Source: {article.source}</p>
+                    )}
+                    <h3 className="text-lg font-medium">
+                      {article.title || article.source || 'Untitled'}
+                    </h3>
+                  </div>
                   {article.category_name && (
-                    <span className="bg-gray-100 text-gray-800 text-xs px-2 py-1 rounded">
+                    <span className="bg-gray-100 text-gray-800 text-xs px-2 py-1 rounded ml-2 flex-shrink-0">
                       {article.category_name}
                     </span>
                   )}
                 </div>
-                
-                {article.subtitle && (
-                  <p className="text-gray-600 mb-2">{article.subtitle}</p>
-                )}
-                
+
                 <div className="text-sm text-gray-500 mb-4">
-                  Submitted: {new Date(article.submit_time).toLocaleString()}
+                  Created: {new Date(article.created_at).toLocaleString('en-US')}
                 </div>
-                
+
                 <div className="flex gap-2">
                   <button
-                    onClick={() => setAuditingId(auditingId === article.id ? null : article.id)}
+                    onClick={() => toggleAuditPanel(article.id)}
                     className="px-4 py-2 bg-gray-200 hover:bg-gray-300 rounded text-sm font-medium"
                   >
-                    {auditingId === article.id ? 'Cancel' : 'Audit'}
+                    {auditingId === article.id ? 'Cancel' : 'Review'}
                   </button>
-                  
                   <Link
                     href={`/articles/${article.id}`}
                     target="_blank"
                     className="px-4 py-2 bg-blue-100 hover:bg-blue-200 rounded text-sm font-medium text-blue-800"
                   >
-                    View Article
+                    Read Full Article
                   </Link>
                 </div>
-                
+
                 {auditingId === article.id && (
                   <div className="mt-4 pt-4 border-t border-gray-200">
                     <div className="mb-3">
                       <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Audit Comment
+                        Assign Category
+                        <span className="text-gray-400 font-normal ml-1">(optional)</span>
+                      </label>
+                      <select
+                        value={selectedCategoryId}
+                        onChange={(e) => setSelectedCategoryId(e.target.value)}
+                        className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
+                      >
+                        <option value="">-- No category --</option>
+                        {categories.map((cat) => (
+                          <option key={cat.id} value={cat.id}>{cat.name}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="mb-3">
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Comment
+                        <span className="text-gray-400 font-normal ml-1">(optional)</span>
                       </label>
                       <textarea
                         value={comment}
                         onChange={(e) => setComment(e.target.value)}
                         className="w-full border border-gray-300 rounded-md px-3 py-2"
                         rows={3}
-                        placeholder="Enter your audit comment..."
+                        placeholder="Enter review comment..."
                       />
                     </div>
-                    
+
                     <div className="flex gap-2">
                       <button
                         onClick={() => handleAudit(article.id, 'approved')}
