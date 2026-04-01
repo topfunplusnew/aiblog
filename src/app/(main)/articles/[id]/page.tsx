@@ -73,9 +73,9 @@ export default async function ArticlePage({
 	if (!article) {
 		return (
 			<div className="max-w-4xl mx-auto px-4 py-16 text-center">
-				<h1 className="text-3xl font-bold mb-4">文章不存在</h1>
+				<h1 className="text-3xl font-bold mb-4">Article not found</h1>
 				<Link href="/" className="text-red-700 hover:underline">
-					返回首页
+					Back to Home
 				</Link>
 			</div>
 		);
@@ -92,7 +92,7 @@ export default async function ArticlePage({
 					href="/"
 					className="text-sm text-gray-600 hover:text-red-700 mb-6 inline-block"
 				>
-					← 返回首页
+					← Back to Home
 				</Link>
 
 				{/* 分类标签 */}
@@ -107,12 +107,12 @@ export default async function ArticlePage({
 				{/* 来源作为主标题展示 */}
 				{article.source && (
 					<p className="text-base text-gray-500 mb-3">
-						来源：{article.source}
+						Source: {article.source}
 					</p>
 				)}
 
 				<h1 className="text-3xl md:text-4xl lg:text-5xl font-bold mb-6 leading-tight">
-					{article.title || article.source || '无标题'}
+					{article.title || article.source || 'Untitled'}
 				</h1>
 
 				{/* 元信息栏：发布时间 */}
@@ -120,7 +120,7 @@ export default async function ArticlePage({
 					<div className="flex items-center gap-4">
 						<span>
 							{new Date(article.created_at).toLocaleDateString(
-								'zh-CN',
+								'en-US', { month: 'short', day: 'numeric', year: 'numeric' }
 							)}
 						</span>
 					</div>
@@ -133,7 +133,7 @@ export default async function ArticlePage({
 					<div className="aspect-[16/9] bg-gray-100">
 						<img
 							src={article.cover_image}
-							alt={article.title || article.source || '文章封面'}
+							alt={article.title || article.source || 'Article cover'}
 							className="w-full h-full object-cover"
 						/>
 					</div>
@@ -162,11 +162,7 @@ export default async function ArticlePage({
 			{relatedArticles.length > 0 && (
 				<div className="max-w-6xl mx-auto px-4 py-12 border-t border-gray-200">
 					<h2 className="text-2xl font-bold mb-8">
-						更多
-						{article.category_name
-							? `「${article.category_name}」`
-							: ''}
-						文章
+						More{article.category_name ? ` ${article.category_name}` : ''} Articles
 					</h2>
 					<div className="grid grid-cols-1 md:grid-cols-3 gap-8">
 						{relatedArticles.map((related: Article) => (
@@ -183,7 +179,7 @@ export default async function ArticlePage({
 												alt={
 													related.title ||
 													related.source ||
-													'文章封面'
+													'Article cover'
 												}
 												className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
 											/>
@@ -191,13 +187,13 @@ export default async function ArticlePage({
 									)}
 									{related.source && (
 										<span className="text-xs text-gray-400 block mb-1">
-											来源：{related.source}
+											Source: {related.source}
 										</span>
 									)}
 									<h3 className="text-lg font-bold group-hover:text-red-700 transition-colors">
 										{related.title ||
 											related.source ||
-											'无标题'}
+											'Untitled'}
 									</h3>
 								</article>
 							</Link>
