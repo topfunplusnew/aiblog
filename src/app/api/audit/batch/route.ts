@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
       failed: 0
     };
 
-    const publishTime = result === 'approved' ? new Date().toISOString() : null;
+    const publishTime = result === 'approved' ? new Date().toISOString() : undefined;
 
     for (const articleId of article_ids) {
       try {

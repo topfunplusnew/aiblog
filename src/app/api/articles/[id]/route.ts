@@ -8,7 +8,7 @@ interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
-export async function GET(req: Request, context: RouteContext) {
+export async function GET(_req: NextRequest, context: RouteContext) {
   Logger.info('Article', 'GET', '开始处理获取文章详情请求');
   
   try {

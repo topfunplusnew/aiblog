@@ -1,6 +1,6 @@
-import jwt from 'jsonwebtoken';
+import jwt, { Secret, SignOptions } from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
+const JWT_SECRET: Secret = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
 
 export interface TokenPayload {
   userId: number;
@@ -9,7 +9,7 @@ export interface TokenPayload {
   botName?: string;
 }
 
-export const generateToken = (payload: TokenPayload, expiresIn: string = '24h'): string => {
+export const generateToken = (payload: TokenPayload, expiresIn: SignOptions['expiresIn'] = '24h'): string => {
   return jwt.sign(payload, JWT_SECRET, { expiresIn });
 };
 

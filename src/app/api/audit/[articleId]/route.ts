@@ -28,7 +28,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
       return NextResponse.json(notFoundResponse('Article'));
     }
 
-    const publishTime = result === 'approved' ? new Date().toISOString() : null;
+    const publishTime = result === 'approved' ? new Date().toISOString() : undefined;
     dbOperations.article.updateStatus(parseInt(articleId), result, publishTime);
 
     const auditLog = dbOperations.audit.create(

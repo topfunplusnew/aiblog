@@ -1,11 +1,14 @@
 import Link from 'next/link';
 
+export const dynamic = 'force-dynamic';
+
 interface Article {
   id: number;
   title: string;
   subtitle: string;
   content: string;
   category: string;
+  category_id: number;
   reading_time: number;
   cover_image: string;
   publish_time: string;
@@ -135,7 +138,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ id: st
             More from {article.category}
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {relatedArticles.map((related) => (
+            {relatedArticles.map((related: Article) => (
               <Link
                 key={related.id}
                 href={`/articles/${related.id}`}

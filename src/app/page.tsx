@@ -1,5 +1,7 @@
 import Link from 'next/link';
 
+export const dynamic = 'force-dynamic';
+
 interface Article {
   id: number;
   title: string;
@@ -9,7 +11,7 @@ interface Article {
   cover_image: string;
 }
 
-async function fetchArticles() {
+async function fetchArticles(): Promise<Article[]> {
   const res = await fetch('http://localhost:3000/api/articles?status=approved');
   const data = await res.json();
   return data.data.data || [];
@@ -106,7 +108,7 @@ export default async function Home() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
         <div className="lg:col-span-2">
-          {regularArticles.slice(0, 3).map((article) => (
+          {regularArticles.slice(0, 3).map((article: Article) => (
             <ArticleCard key={article.id} article={article} />
           ))}
         </div>
@@ -115,7 +117,7 @@ export default async function Home() {
           <div className="bg-gray-50 p-6 mb-8">
             <SectionHeader title="Most Read" />
             <ul className="space-y-4">
-              {regularArticles.slice(3).map((article, index) => (
+              {regularArticles.slice(3).map((article: Article, index: number) => (
                 <li key={article.id}>
                   <Link
                     href={`/articles/${article.id}`}
