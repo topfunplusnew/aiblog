@@ -1,0 +1,13 @@
+.git
+.github
+.next
+node_modules
+npm-debug.log*
+docker-compose*.yml
+.env*
+!.env.production.example
+README.md
+API.md
+API_TEST.md
+CLAUDE.md
+scripts
