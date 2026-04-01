@@ -1,38 +1,150 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AI Blog — 星尚传媒内容管理系统
 
-## Getting Started
+基于 Next.js + SQLite 构建的内容发布平台。Bot 脚本自动抓取文章并提交至待审队列，管理员登录后台审核、分类、发布。
 
-First, run the development server:
+---
+
+## 技术栈
+
+- **框架**：Next.js 15 (App Router)
+- **数据库**：SQLite（better-sqlite3）
+- **认证**：JWT（管理员 24h / Bot 永久令牌）
+- **样式**：Tailwind CSS
+
+---
+
+## 快速开始
+
+### 1. 安装依赖
+
+```bash
+npm install
+```
+
+### 2. 初始化数据库
+
+> **重要：运行数据库脚本前必须先停止开发服务器（Ctrl+C），否则 SQLite 文件会被锁住。**
+
+```bash
+node scripts/init-db.js
+```
+
+该脚本会：
+- 创建 `data/blog.db` 数据库文件（已存在则删除重建）
+- 建立所有表：`users`、`categories`、`articles`、`audit_logs`、`bot_tokens`
+- 创建默认管理员账号
+
+**默认管理员账号：**
+
+| 字段 | 值 |
+|------|-----|
+| 用户名 | `xsadmin` |
+| 密码 | `Xs@Admin2026!` |
+| 登录地址 | `/login` |
+
+### 3. 导入模拟数据（可选）
+
+> **同样需要先停止开发服务器再运行。**
+
+```bash
+node scripts/generate-test-data.js
+```
+
+该脚本会插入 12 篇测试文章：
+- 10 篇 `approved`（已发布）：涵盖 AI、技术趋势、产品评测、行业资讯等主题
+- 2 篇 `pending`（待审核）：用于测试审核流程
+- 所有文章 `category_id = null`，需管理员审核时手动标注分类
+- 封面图使用 [picsum.photos](https://picsum.photos) 占位图
+
+### 4. 启动开发服务器
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+访问 [http://localhost:3000](http://localhost:3000)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 目录结构
 
-1039418417
+```
+scripts/
+  init-db.js              # 数据库初始化（建表 + 管理员账号）
+  generate-test-data.js   # 模拟数据导入
 
-## Learn More
+src/
+  app/
+    (main)/               # 需要 Header/Footer 的页面
+      page.tsx            # 首页（文章网格 + 分页 + 搜索）
+      articles/[id]/      # 文章详情页
+      audit/              # 管理员审核页
+      admin/categories/   # 分类管理页
+    login/                # 管理员登录页（独立布局）
+    api/                  # API 路由
+  components/
+    Header.tsx            # 顶部导航（搜索 + 管理员操作 + 动态分类）
+    Footer.tsx            # 底部
 
-To learn more about Next.js, take a look at the following resources:
+data/
+  blog.db                 # SQLite 数据库（运行 init-db.js 后生成）
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 主要功能
 
-## Deploy on Vercel
+### 前台
+- 首页文章网格（3 列，上图下文卡片）
+- URL 分页，每页 9 篇
+- 右上角搜索框，支持标题/来源/正文模糊匹配
+- 顶部导航动态展示已创建的分类
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### 管理后台
+| 地址 | 功能 |
+|------|------|
+| `/login` | 管理员登录 |
+| `/audit` | 审核待发布文章（可同时标注分类） |
+| `/admin/categories` | 创建 / 编辑 / 删除分类 |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Bot API
+Bot 脚本使用令牌调用接口批量提交文章：
+
+```bash
+# 创建单篇文章
+POST /api/articles
+Authorization: Bearer <bot_token>
+Content-Type: application/json
+
+{
+  "title": "文章标题（可选）",
+  "source": "来源媒体（可选）",
+  "cover_image": "封面图URL（可选）",
+  "content": "<p>正文内容（必填）</p>"
+}
+```
+
+---
+
+## 审核流程
+
+1. Bot 脚本提交文章 → 状态 `pending`
+2. 管理员登录 `/audit`，浏览待审文章
+3. 选择分类（可选）、填写备注，点击通过或拒绝
+4. 通过后状态变为 `approved`，首页立即展示
+
+---
+
+## 重置数据库
+
+若需要清空所有数据重新开始：
+
+```bash
+# 1. 停止开发服务器（Ctrl+C）
+# 2. 重新初始化
+node scripts/init-db.js
+# 3. 可选：导入模拟数据
+node scripts/generate-test-data.js
+# 4. 重启服务
+npm run dev
+```
