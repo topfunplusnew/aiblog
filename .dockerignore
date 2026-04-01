@@ -2,6 +2,9 @@
 .github
 .next
 node_modules
+data
+.DS_Store
+coverage
 npm-debug.log*
 docker-compose*.yml
 .env*
@@ -9,5 +12,6 @@ docker-compose*.yml
 README.md
 API.md
 API_TEST.md
+DEPLOYMENT.md
 CLAUDE.md
 scripts

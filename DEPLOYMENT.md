@@ -4,17 +4,19 @@
 
 This project is deployed with GitHub Actions using this flow:
 
-1. Push code to `main`
+1. Push code to `stage`
 2. GitHub Actions builds the Docker image
 3. The image is pushed to `ghcr.io`
 4. Actions connects to your server over SSH
 5. The server pulls the new image and restarts the container with Docker Compose
 
 The SQLite database is persisted on the server in `DEPLOY_PATH/data`.
+On first startup, the app bootstraps the SQLite schema and creates the default admin account if the database is empty.
 
 ## Tracked deployment files
 
 - `Dockerfile`
+- `docker-compose.yaml`
 - `docker-compose.prod.yml`
 - `.env.production.example`
 - `.github/workflows/deploy.yml`
@@ -41,11 +43,17 @@ PORT=3000
 APP_PORT=3000
 JWT_SECRET=replace-with-a-long-random-secret
 NEXT_TELEMETRY_DISABLED=1
+ADMIN_USERNAME=xsadmin
+ADMIN_EMAIL=admin@xinshang.com
+ADMIN_PASSWORD=replace-with-a-strong-password
 IMAGE_NAME=ghcr.io/your-github-username/ai-blog
 IMAGE_TAG=latest
 ```
 
 Do not commit the real `.env.production`. Put the full env content into the GitHub secret `APP_ENV_FILE`.
+
+`docker-compose.yaml` is for local `docker compose up --build`.
+`docker-compose.prod.yml` is for server deployment that pulls a prebuilt image from GHCR.
 
 ## Required GitHub secrets
 
@@ -82,7 +90,7 @@ If your SSH user cannot run Docker, add it to the docker group and re-login.
 
 1. Add all GitHub secrets
 2. Push this repository to GitHub
-3. Push to `main` or manually run the `Deploy` workflow
+3. Push to `stage` or manually run the `Deploy` workflow
 4. Visit `http://your-server-ip:3000`
 
 ## Notes
@@ -90,3 +98,4 @@ If your SSH user cannot run Docker, add it to the docker group and re-login.
 - The workflow tags images with both `latest` and the commit SHA
 - The server deploys the SHA tag for deterministic releases
 - SQLite data is stored outside the container in `./data`
+- The app creates tables automatically on first boot, but `scripts/init-db.js` still resets the database locally when you need a clean rebuild

@@ -64,6 +64,17 @@ npm run dev
 
 访问 [http://localhost:3000](http://localhost:3000)
 
+### 5. 使用 Docker 启动
+
+本地 Docker 使用源码构建镜像：
+
+```bash
+cp .env.production.example .env.production
+./startup.sh
+```
+
+生产部署使用 `docker-compose.prod.yml` 拉取 GHCR 镜像，详细流程见 `DEPLOYMENT.md`。
+
 ---
 
 ## 目录结构
@@ -87,7 +98,7 @@ src/
     Footer.tsx            # 底部
 
 data/
-  blog.db                 # SQLite 数据库（运行 init-db.js 后生成）
+  blog.db                 # SQLite 数据库（首次启动时自动创建）
 ```
 
 ---
@@ -148,3 +159,9 @@ node scripts/generate-test-data.js
 # 4. 重启服务
 npm run dev
 ```
+
+## Docker 说明
+
+- `docker-compose.yaml` 面向本地环境，会基于当前源码 `build` 出 `ai-blog:local`
+- `docker-compose.prod.yml` 面向服务器环境，会直接拉取 `${IMAGE_NAME}:${IMAGE_TAG}`
+- 应用启动时会自动创建 `data/blog.db`、建表并插入默认管理员账号；`scripts/init-db.js` 仍然用于“删除旧库并重建”的场景

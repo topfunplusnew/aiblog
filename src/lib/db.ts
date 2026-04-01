@@ -1,12 +1,16 @@
 import Database from 'better-sqlite3';
-import path from 'path';
 import bcrypt from 'bcryptjs';
+import {
+  ensureDatabaseDirectory,
+  initializeDatabase,
+  resolveDbPath,
+} from './db-bootstrap';
 
-const dbPath = path.join(process.cwd(), 'data', 'blog.db');
+const dbPath = resolveDbPath();
+ensureDatabaseDirectory(dbPath);
+
 const db = new Database(dbPath);
-
-// 启用 WAL 模式，提升并发读写性能
-db.pragma('journal_mode = WAL');
+initializeDatabase(db);
 
 // =============================================
 // 数据结构定义

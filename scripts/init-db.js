@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const fs = require('fs');
 
 const dbPath = path.join(__dirname, '..', 'data', 'blog.db');
+fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 
 console.log('数据库路径:', dbPath);
 
