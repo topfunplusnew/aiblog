@@ -3,69 +3,67 @@ import { adminOrBotMiddleware } from '@/lib/auth';
 import { dbOperations } from '@/lib/db';
 import { successResponse, invalidParamsResponse } from '@/lib/response';
 
+/** 获取文章列表（公开接口）
+ *  支持参数：
+ *    status      - 状态筛选（默认 approved）
+ *    category_id - 分类筛选
+ *    q           - 关键词模糊搜索（匹配标题、来源、正文）
+ *    page        - 页码（默认 1）
+ *    limit       - 每页数量（默认 9）
+ */
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const status = searchParams.get('status') as 'approved' | 'pending' | 'rejected' | null;
     const category_id = searchParams.get('category_id');
-    const page = parseInt(searchParams.get('page') || '1');
-    const limit = parseInt(searchParams.get('limit') || '20');
+    const q = searchParams.get('q') || undefined;
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1'));
+    const limit = Math.max(1, parseInt(searchParams.get('limit') || '9'));
 
-    let articles;
-    if (status === 'approved' || !status) {
-      articles = dbOperations.article.getWithCategory(status || undefined);
-    } else {
-      articles = dbOperations.article.getAll(status || undefined);
-    }
+    const articles = dbOperations.article.getWithCategory({
+      status: status || 'approved',
+      categoryId: category_id ? parseInt(category_id) : undefined,
+      searchQuery: q,
+    });
 
-    if (category_id) {
-      articles = articles.filter(a => a.category_id === parseInt(category_id));
-    }
-
+    // 分页
+    const total = articles.length;
     const start = (page - 1) * limit;
-    const end = start + limit;
-    const paginatedArticles = articles.slice(start, end);
+    const paginatedArticles = articles.slice(start, start + limit);
 
     return NextResponse.json(successResponse({
       data: paginatedArticles,
       pagination: {
-        total: articles.length,
+        total,
         page,
         limit,
-        total_pages: Math.ceil(articles.length / limit)
-      }
+        total_pages: Math.ceil(total / limit),
+      },
     }));
   } catch (error) {
     return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
   }
 }
 
+/** 创建文章（仅 Bot 脚本或管理员可调用）
+ *  必填：content（正文）
+ *  可选：title、source、cover_image
+ *  注意：分类在审核时由管理员标注，创建时不传
+ */
 export async function POST(req: NextRequest) {
   const authResult = await adminOrBotMiddleware(req);
-  
-  if (authResult instanceof NextResponse) {
-    return authResult;
-  }
+  if (authResult instanceof NextResponse) return authResult;
 
   try {
     const body = await req.json();
-    const { title, subtitle, content, category_id, cover_image, reading_time } = body;
+    const { title, source, content, cover_image } = body;
 
-    if (!title || !content) {
-      return NextResponse.json(invalidParamsResponse('Title and content are required'));
+    if (!content) {
+      return NextResponse.json(invalidParamsResponse('content is required'));
     }
 
-    const article = dbOperations.article.create({
-      title,
-      subtitle,
-      content,
-      category_id,
-      cover_image,
-      reading_time,
-      author_id: authResult.userId
-    });
-
-    return NextResponse.json(successResponse(article, 'Article created successfully'));
+    const article = dbOperations.article.create({ title, source, content, cover_image });
+    return NextResponse.json(successResponse(article, 'Article created'));
   } catch (error) {
     return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
   }

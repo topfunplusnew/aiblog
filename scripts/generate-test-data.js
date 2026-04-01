@@ -1,266 +1,316 @@
+/**
+ * 测试数据生成脚本
+ * 使用方法：node scripts/generate-test-data.js
+ *
+ * 图片使用 picsum.photos 提供的免费占位图（公开可用，无需注册）
+ * 格式：https://picsum.photos/seed/{关键词}/{宽}/{高}
+ * 每个 seed 值固定对应同一张图，保证每次运行结果一致
+ */
+
 const Database = require('better-sqlite3');
 const path = require('path');
 
 const dbPath = path.join(__dirname, '..', 'data', 'blog.db');
 const db = new Database(dbPath);
 
+// ── 文章数据（适配新表结构：source/content/cover_image，无 subtitle/reading_time）──
+
 const articles = [
+  // ---------- 人工智能 ----------
   {
-    title: "人工智能在医疗领域的应用与前景",
-    subtitle: "AI如何改变现代医疗诊断和治疗",
+    category_id: null,
+    title: 'AI in Healthcare: Transforming Diagnosis and Treatment',
+    source: 'MIT Technology Review',
+    cover_image: 'https://picsum.photos/seed/ai-health/800/450',
+    status: 'approved',
     content: `
-      <p>人工智能技术正在革命性地改变医疗行业。从疾病诊断到个性化治疗方案，AI系统正在为医生提供强大的辅助工具。</p>
-      
-      <h2>AI辅助诊断</h2>
-      <p>通过分析医学影像，AI算法能够比人类医生更快速、更准确地识别肿瘤、骨折等异常情况。例如，基于深度学习的系统在识别肺癌方面已经达到或超过了专业放射科医生的水平。</p>
-      
-      <h2>个性化医疗</h2>
-      <p>AI可以分析患者的基因组数据、病史和生活习惯，为每个患者制定个性化的治疗方案。这种精准医疗方法正在显著提高治疗效果，减少副作用。</p>
-      
-      <h2>药物研发</h2>
-      <p>传统药物研发需要数年时间和数亿美元，而AI可以大大加速这一过程。通过模拟分子结构和预测药物与靶点的相互作用，AI正在帮助科学家更快地发现新药。</p>
-      
-      <h2>挑战与伦理</h2>
-      <p>尽管AI在医疗领域前景广阔，但也面临数据隐私、算法偏见和责任归属等挑战。如何确保AI系统的可靠性和公平性，是未来需要解决的重要问题。</p>
+      <p>Artificial intelligence is revolutionizing the healthcare industry. From disease diagnosis to personalized treatment plans, AI systems are providing powerful tools for physicians.</p>
+
+      <h2>AI-Assisted Diagnosis</h2>
+      <p>By analyzing medical images, AI algorithms can identify tumors, fractures, and other abnormalities faster and more accurately than human doctors in many cases. Deep learning systems for lung cancer detection have reached or exceeded the performance of specialist radiologists.</p>
+
+      <h2>Personalized Medicine</h2>
+      <p>AI can analyze a patient's genomic data, medical history, and lifestyle to create individualized treatment plans. This precision medicine approach is significantly improving treatment outcomes and reducing side effects.</p>
+
+      <h2>Drug Discovery</h2>
+      <p>Traditional drug development takes years and hundreds of millions of dollars. AI is dramatically accelerating this process by simulating molecular structures and predicting drug–target interactions, helping scientists discover new medicines faster.</p>
+
+      <h2>Challenges and Ethics</h2>
+      <p>Despite its promise, AI in healthcare faces challenges around data privacy, algorithmic bias, and accountability. Ensuring the reliability and fairness of AI systems remains a critical open question.</p>
     `,
-    category_id: 1,
-    cover_image: "https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=artificial%20intelligence%20healthcare%20medical%20technology%20hospital%20futuristic&image_size=landscape_16_9",
-    reading_time: 8,
-    status: "approved"
   },
   {
-    title: "元宇宙：下一个数字革命",
-    subtitle: "探索虚拟世界的无限可能",
+    category_id: null,
+    title: 'Large Language Models: From GPT to the Next Generation',
+    source: 'The Verge',
+    cover_image: 'https://picsum.photos/seed/llm-tech/800/450',
+    status: 'approved',
     content: `
-      <p>元宇宙概念正在从科幻小说走向现实，各大科技公司都在投入巨资开发这一领域。</p>
-      
-      <h2>什么是元宇宙？</h2>
-      <p>元宇宙是一个由多个虚拟世界组成的网络，用户可以通过数字身份在其中自由交互、工作和娱乐。它不仅是游戏和社交的平台，更是一个全新的数字经济生态系统。</p>
-      
-      <h2>技术基础</h2>
-      <p>元宇宙的实现依赖于多种前沿技术：虚拟现实(VR)、增强现实(AR)、区块链、人工智能等。这些技术的融合将创造出一个沉浸式、持久的数字世界。</p>
-      
-      <h2>应用场景</h2>
-      <p>从远程办公、在线教育到虚拟旅游、数字艺术，元宇宙的应用场景几乎无限。企业可以在虚拟空间中举办会议，学生可以在虚拟教室中学习，艺术家可以在数字画廊中展示作品。</p>
-      
-      <h2>挑战与机遇</h2>
-      <p>元宇宙的发展面临技术、监管和社会等多方面的挑战。但它也为创新和经济增长提供了巨大机遇，有望创造新的就业岗位和商业模式。</p>
+      <p>From ChatGPT to GPT-4 and beyond, large language models are evolving at a stunning pace, reshaping how we interact with technology.</p>
+
+      <h2>Technical Breakthroughs</h2>
+      <p>Trained on massive datasets, modern LLMs can understand and generate human language with remarkable fluency. They handle tasks ranging from answering questions and writing articles to coding and creative work.</p>
+
+      <h2>Real-World Applications</h2>
+      <p>From customer support and education to content creation and research assistance, LLM applications are expanding rapidly. Businesses are using them to boost productivity while individuals gain access to personalized AI assistants.</p>
+
+      <h2>Risks and Challenges</h2>
+      <p>LLMs face issues of data bias, information security, and ethical use. Ensuring accurate, safe, and ethically aligned outputs is one of the most pressing challenges in the field today.</p>
+
+      <h2>Looking Ahead</h2>
+      <p>Future models will be more intelligent and more personalized. The rise of multimodal models—capable of handling text, images, and audio—will unlock entirely new categories of application.</p>
     `,
-    category_id: 2,
-    cover_image: "https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=metaverse%20virtual%20reality%20digital%20world%20futuristic%20technology&image_size=landscape_16_9",
-    reading_time: 7,
-    status: "approved"
   },
   {
-    title: "2026年最值得期待的科技产品",
-    subtitle: "从智能手机到智能汽车的创新产品",
+    category_id: null,
+    title: 'Quantum Computing: Breaking the Limits of Classical Machines',
+    source: 'Nature',
+    cover_image: 'https://picsum.photos/seed/quantum-comp/800/450',
+    status: 'approved',
     content: `
-      <p>2026年，科技行业将推出一系列令人兴奋的新产品，从折叠屏手机到自动驾驶汽车，这些创新将改变我们的生活方式。</p>
-      
-      <h2>智能手机的未来</h2>
-      <p>折叠屏技术将更加成熟，屏幕尺寸更大，折叠更加流畅。同时，屏下摄像头和无线充电技术也将得到进一步提升，带来更加一体化的设计。</p>
-      
-      <h2>智能汽车</h2>
-      <p>自动驾驶技术将达到L4级别，部分车型将实现完全自动驾驶。同时，车联网和智能座舱技术也将让驾驶体验更加舒适和安全。</p>
-      
-      <h2>可穿戴设备</h2>
-      <p>智能手表和健康监测设备将具备更强大的功能，不仅能监测心率、睡眠，还能进行血糖监测和情绪分析，成为个人健康管理的重要工具。</p>
-      
-      <h2>智能家居</h2>
-      <p>全屋智能系统将更加普及，通过AI助手实现设备之间的无缝协作，为用户创造更加便捷、舒适的居住环境。</p>
+      <p>Quantum computing represents a paradigm shift, using the principles of quantum mechanics to solve certain complex problems exponentially faster than classical computers.</p>
+
+      <h2>How It Works</h2>
+      <p>Unlike classical bits that are either 0 or 1, quantum bits (qubits) can exist in superposition—simultaneously representing multiple states. This property gives quantum computers a massive advantage for specific problem classes.</p>
+
+      <h2>Application Domains</h2>
+      <p>Quantum computing has transformative potential in cryptography, materials science, drug discovery, and financial modeling. Quantum algorithms can rapidly factor large numbers, enabling both new attack vectors and stronger encryption schemes.</p>
+
+      <h2>Current Limitations</h2>
+      <p>Building reliable quantum computers is enormously difficult. Maintaining qubit coherence and correcting quantum errors remain major engineering hurdles. Today's systems are still early-stage prototypes.</p>
+
+      <h2>The Road Forward</h2>
+      <p>As the technology matures, quantum computers will evolve from laboratory curiosities into practical tools capable of tackling problems that are entirely intractable for classical hardware.</p>
     `,
-    category_id: 3,
-    cover_image: "https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=future%20technology%20gadgets%20smart%20devices%20innovation&image_size=landscape_16_9",
-    reading_time: 6,
-    status: "approved"
+  },
+
+  // ---------- 技术趋势 ----------
+  {
+    category_id: null,
+    title: 'The Metaverse: Hype, Reality, and What Comes Next',
+    source: 'Wired',
+    cover_image: 'https://picsum.photos/seed/metaverse-vr/800/450',
+    status: 'approved',
+    content: `
+      <p>The metaverse has moved from science fiction into boardroom strategy, with major tech companies committing billions to building interconnected virtual worlds.</p>
+
+      <h2>Defining the Metaverse</h2>
+      <p>The metaverse is a network of persistent, shared virtual spaces where users interact via digital avatars. It encompasses gaming, social interaction, commerce, and work—all within an immersive digital layer overlaid on physical reality.</p>
+
+      <h2>Enabling Technologies</h2>
+      <p>VR headsets, AR glasses, blockchain-based asset ownership, and AI-driven world-building are the pillars of the metaverse. Their convergence is what makes persistent digital economies possible.</p>
+
+      <h2>Practical Use Cases</h2>
+      <p>Remote work collaboration, virtual concerts, digital fashion, and online education are among the first meaningful applications. Enterprises are hosting meetings in virtual offices; artists are selling work in digital galleries.</p>
+
+      <h2>Obstacles Ahead</h2>
+      <p>Regulatory uncertainty, hardware limitations, and questions of data privacy stand between today's prototypes and a mainstream metaverse. The timeline for widespread adoption remains genuinely uncertain.</p>
+    `,
   },
   {
-    title: "区块链技术在供应链管理中的应用",
-    subtitle: "如何利用区块链提高供应链的透明度和效率",
+    category_id: null,
+    title: '5G and Beyond: How Ultra-Fast Networks Are Rewiring Society',
+    source: 'IEEE Spectrum',
+    cover_image: 'https://picsum.photos/seed/5g-network/800/450',
+    status: 'approved',
     content: `
-      <p>区块链技术正在为供应链管理带来革命性的变化，通过去中心化、不可篡改的特性，解决了传统供应链中的信任和透明度问题。</p>
-      
-      <h2>透明度与可追溯性</h2>
-      <p>通过区块链，每一个产品的生产、运输和销售环节都可以被记录在分布式账本中，消费者可以轻松追溯产品的来源和流转过程，确保产品的真实性。</p>
-      
-      <h2>效率提升</h2>
-      <p>智能合约可以自动执行供应链中的各种协议，减少人工干预和 paperwork，提高供应链的运行效率。同时，实时数据共享也让供应链各环节的协调更加顺畅。</p>
-      
-      <h2>风险防范</h2>
-      <p>区块链的不可篡改特性可以有效防止供应链中的欺诈行为，同时智能合约可以自动触发风险应对措施，提高供应链的韧性。</p>
-      
-      <h2>案例分析</h2>
-      <p>多家大型企业已经开始在供应链中应用区块链技术，例如沃尔玛利用区块链追踪食品来源，IBM的区块链平台帮助物流企业优化配送路线。</p>
+      <p>5G's combination of high bandwidth, ultra-low latency, and massive device density is enabling applications that were impossible just five years ago.</p>
+
+      <h2>Smarter Homes</h2>
+      <p>5G eliminates the latency bottleneck that once made smart-home devices feel sluggish. Real-time coordination between cameras, speakers, locks, and appliances finally feels seamless.</p>
+
+      <h2>Remote Work and Learning</h2>
+      <p>Crystal-clear 4K video conferencing, immersive virtual classrooms, and lag-free cloud desktops are all byproducts of 5G's high throughput. The geography of work is changing as a result.</p>
+
+      <h2>Smart Cities</h2>
+      <p>Traffic management, air-quality monitoring, and public-safety networks all benefit from 5G's ability to connect millions of sensors simultaneously. City operations become data-driven in real time.</p>
+
+      <h2>What 6G Promises</h2>
+      <p>Research into 6G—targeting speeds 100× faster than 5G—is already underway at universities and government labs worldwide, promising sub-millisecond latency and integrated sensing capabilities.</p>
     `,
-    category_id: 4,
-    cover_image: "https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=blockchain%20supply%20chain%20logistics%20technology%20business&image_size=landscape_16_9",
-    reading_time: 5,
-    status: "approved"
   },
   {
-    title: "量子计算：突破传统计算的极限",
-    subtitle: "量子计算机如何解决传统计算机无法解决的问题",
+    category_id: null,
+    title: 'Sustainable Tech: Green Innovation in a Carbon-Constrained World',
+    source: 'Bloomberg Green',
+    cover_image: 'https://picsum.photos/seed/green-tech/800/450',
+    status: 'approved',
     content: `
-      <p>量子计算是计算领域的一次革命，它利用量子力学的原理，能够以指数级速度解决某些传统计算机难以处理的复杂问题。</p>
-      
-      <h2>量子计算的原理</h2>
-      <p>与传统计算机使用二进制位(0或1)不同，量子计算机使用量子比特(qubit)，可以同时处于多种状态的叠加。这种特性使得量子计算机在处理某些问题时具有巨大的优势。</p>
-      
-      <h2>应用领域</h2>
-      <p>量子计算在密码学、材料科学、药物研发、金融建模等领域都有广阔的应用前景。例如，量子算法可以快速破解现有的加密系统，同时也可以开发更安全的量子密码。</p>
-      
-      <h2>当前挑战</h2>
-      <p>量子计算机的开发面临着技术挑战，如量子比特的稳定性、错误校正等问题。目前的量子计算机还处于早期阶段，需要进一步的技术突破。</p>
-      
-      <h2>未来展望</h2>
-      <p>随着技术的不断进步，量子计算机将逐渐从小规模原型发展到实用的大规模系统，为人类解决更多复杂问题提供强大工具。</p>
+      <p>Against the backdrop of accelerating climate change, sustainable technology has moved from niche to necessity, attracting record levels of investment.</p>
+
+      <h2>Renewable Energy Breakthroughs</h2>
+      <p>Solar panel efficiency records are broken almost annually. Offshore wind capacity is expanding rapidly. Green hydrogen is emerging as a viable long-duration energy storage medium for industry and heavy transport.</p>
+
+      <h2>Intelligent Energy Management</h2>
+      <p>AI-driven smart grids optimize electricity distribution across entire regions, reducing waste and integrating intermittent renewables more effectively. Demand-response systems automatically shift loads to off-peak hours.</p>
+
+      <h2>Circular Manufacturing</h2>
+      <p>3D printing and digital-twin simulation are helping manufacturers design products for disassembly and reuse from the start, dramatically cutting material waste across supply chains.</p>
+
+      <h2>Electric Mobility</h2>
+      <p>Battery costs have fallen 90% over the past decade. EV adoption is accelerating globally, and charging infrastructure is scaling fast. Autonomous electric freight could decarbonize logistics within this decade.</p>
     `,
-    category_id: 1,
-    cover_image: "https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=quantum%20computing%20technology%20science%20futuristic%20research&image_size=landscape_16_9",
-    reading_time: 9,
-    status: "approved"
+  },
+
+  // ---------- 产品评测 ----------
+  {
+    category_id: null,
+    title: 'Smartwatch Showdown 2026: Apple, Samsung, and Huawei Compared',
+    source: 'TechRadar',
+    cover_image: 'https://picsum.photos/seed/smartwatch-2026/800/450',
+    status: 'approved',
+    content: `
+      <p>The 2026 smartwatch market is fiercely competitive. We put the latest flagships from Apple, Samsung, and Huawei through their paces over four weeks of daily use.</p>
+
+      <h2>Apple Watch Series 11</h2>
+      <p>The new titanium chassis is noticeably lighter. Blood-glucose trend monitoring—long rumored—finally debuts in a mainstream wearable. Battery life has improved to 36 hours with the always-on display enabled, a meaningful jump over its predecessor.</p>
+
+      <h2>Samsung Galaxy Watch 8</h2>
+      <p>Samsung's rotating bezel returns, and it's as satisfying as ever. The Galaxy Watch 8 excels at Android integration, and its sleep-coaching feature, powered by on-device AI, is genuinely insightful. Three-day battery life is impressive at this form factor.</p>
+
+      <h2>Huawei Watch GT 6</h2>
+      <p>Huawei's standout remains its extraordinary battery life—up to 16 days in basic mode. The GT 6 supports over 100 workout modes and introduces an optical skin-temperature sensor accurate to ±0.1 °C.</p>
+
+      <h2>Verdict</h2>
+      <p>Choose the Apple Watch for deep iOS integration and cutting-edge health sensors. Go Samsung for the best Android experience. Pick Huawei if battery life is your primary concern and you don't need app ecosystem depth.</p>
+    `,
   },
   {
-    title: "可持续科技：绿色技术的发展趋势",
-    subtitle: "如何利用科技推动可持续发展",
+    category_id: null,
+    title: 'Foldable Phones in 2026: Finally Ready for the Mainstream?',
+    source: 'GSMArena',
+    cover_image: 'https://picsum.photos/seed/foldable-phone/800/450',
+    status: 'approved',
     content: `
-      <p>在全球气候变化的背景下，可持续科技正在成为科技发展的重要方向，通过创新技术减少环境影响，实现经济与环境的双赢。</p>
-      
-      <h2>可再生能源技术</h2>
-      <p>太阳能、风能、氢能等可再生能源技术不断突破，成本持续下降。新型太阳能电池效率提高，风力发电技术更加成熟，氢能存储和运输技术取得进展。</p>
-      
-      <h2>智能能源管理</h2>
-      <p>智能电网、智能家居能源管理系统等技术，通过AI优化能源使用，减少能源浪费。实时监控和智能调度使得能源分配更加高效。</p>
-      
-      <h2>绿色制造</h2>
-      <p>3D打印、循环经济技术等正在改变传统制造业，减少材料浪费和碳排放。数字化设计和仿真技术也帮助企业优化产品设计，减少环境影响。</p>
-      
-      <h2>可持续交通</h2>
-      <p>电动汽车、智能交通系统、共享出行等技术正在改变交通方式，减少化石燃料的使用。自动驾驶技术也将进一步提高交通效率，减少拥堵和排放。</p>
+      <p>After several years of premium-niche positioning, foldable smartphones are approaching price points and durability levels that make them a genuine option for everyday users.</p>
+
+      <h2>Durability Improvements</h2>
+      <p>The latest generation of ultra-thin glass and improved hinge mechanisms have dramatically reduced crease visibility and failure rates. IPX8 water resistance is now standard across all major foldables.</p>
+
+      <h2>Software Maturity</h2>
+      <p>Both Android and iOS (on the rumored Apple foldable) have matured considerably in their support for adaptive layouts. Split-screen multitasking on a book-style foldable finally rivals a small tablet.</p>
+
+      <h2>Camera Performance</h2>
+      <p>Computational photography has largely closed the gap with traditional flagship cameras. The inner selfie camera remains a weak point on most models—optical under-display cameras are improving but not yet excellent.</p>
+
+      <h2>Value Proposition</h2>
+      <p>Prices have dropped to the $900–$1,200 range for mid-tier foldables, a significant improvement. For power users who value portability, the tablet-in-pocket concept is finally worth serious consideration.</p>
     `,
-    category_id: 2,
-    cover_image: "https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=sustainable%20technology%20renewable%20energy%20green%20future&image_size=landscape_16_9",
-    reading_time: 7,
-    status: "approved"
+  },
+
+  // ---------- 行业资讯 ----------
+  {
+    category_id: null,
+    title: 'Tech M&A in 2026: Who Is Buying Whom and Why',
+    source: 'Financial Times',
+    cover_image: 'https://picsum.photos/seed/tech-ma-2026/800/450',
+    status: 'approved',
+    content: `
+      <p>Merger and acquisition activity in the technology sector remains intense in 2026, with AI capabilities, data assets, and cloud infrastructure at the center of most deals.</p>
+
+      <h2>The AI Arms Race</h2>
+      <p>Established tech giants are aggressively acquiring AI startups to supplement internal R&D. Foundation-model capabilities, proprietary training data, and specialized AI chips are the most prized assets in current deal-making.</p>
+
+      <h2>Cloud Consolidation</h2>
+      <p>Hyperscalers are snapping up enterprise SaaS companies to expand their ecosystems and lock in workloads. Vertical-specific cloud platforms—healthcare, manufacturing, legal—are particularly attractive targets.</p>
+
+      <h2>Regulatory Headwinds</h2>
+      <p>Antitrust regulators in the US, EU, and UK are scrutinizing large tech acquisitions more aggressively than at any point in the past two decades. Several high-profile deals have been blocked or unwound under pressure.</p>
+
+      <h2>Impact on Innovation</h2>
+      <p>The acquisition frenzy creates both opportunities and risks for the broader ecosystem. Startups gain clearer exit paths; competitors worry about market concentration. The long-term effect on the pace of innovation is still being debated.</p>
+    `,
   },
   {
-    title: "AI大模型：从ChatGPT到未来",
-    subtitle: "大型语言模型的发展与应用",
+    category_id: null,
+    title: 'Semiconductor Supply Chain: Lessons Learned and the Road Ahead',
+    source: 'Reuters',
+    cover_image: 'https://picsum.photos/seed/semiconductor-supply/800/450',
+    status: 'approved',
     content: `
-      <p>从ChatGPT到GPT-4，大型语言模型正在以惊人的速度发展，改变着我们与技术的交互方式。</p>
-      
-      <h2>技术突破</h2>
-      <p>大型语言模型通过海量数据训练，具备了理解和生成人类语言的能力。它们不仅能回答问题、写文章，还能进行代码编写、创意写作等复杂任务。</p>
-      
-      <h2>应用场景</h2>
-      <p>从客服、教育到内容创作、科研辅助，大模型的应用场景不断扩展。企业可以利用大模型提高工作效率，个人可以获得个性化的智能助手。</p>
-      
-      <h2>挑战与风险</h2>
-      <p>大模型也面临着数据偏见、信息安全、伦理等挑战。如何确保大模型的输出准确、安全、符合伦理标准，是当前需要解决的重要问题。</p>
-      
-      <h2>未来发展</h2>
-      <p>未来的大模型将更加智能、更加个性化，能够更好地理解和满足用户需求。多模态大模型的发展也将使得AI能够处理文本、图像、音频等多种形式的信息。</p>
+      <p>The global chip shortage that disrupted manufacturing across industries has left lasting imprints on supply chain strategy, government policy, and capital allocation.</p>
+
+      <h2>Geopolitical Reshaping</h2>
+      <p>The US CHIPS Act, the EU Chips Act, and similar programs in Japan, South Korea, and India are catalyzing the construction of new fabrication facilities on multiple continents, deliberately reducing dependence on Taiwan.</p>
+
+      <h2>Inventory Management</h2>
+      <p>Companies have moved away from just-in-time chip procurement toward strategic stockpiling. AI-driven demand forecasting is becoming a core competency for procurement teams at hardware manufacturers.</p>
+
+      <h2>Advanced Packaging</h2>
+      <p>As transistor shrinkage approaches physical limits, chipmakers are turning to advanced packaging—3D stacking, chiplets, heterogeneous integration—to deliver performance gains without requiring cutting-edge nodes.</p>
+
+      <h2>What to Watch</h2>
+      <p>The race to 2 nm and below, the commercial viability of RISC-V, and the emergence of neuromorphic chips optimized for AI inference are the three developments most likely to reshape the semiconductor landscape over the next five years.</p>
     `,
-    category_id: 1,
-    cover_image: "https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=AI%20large%20language%20model%20ChatGPT%20artificial%20intelligence%20technology&image_size=landscape_16_9",
-    reading_time: 8,
-    status: "approved"
+  },
+
+  // ---------- 待审核（用于测试审核流程）----------
+  {
+    category_id: null,
+    title: null,
+    source: 'TechCrunch',
+    cover_image: 'https://picsum.photos/seed/pending-tech/800/450',
+    status: 'pending',
+    content: `
+      <p>This is a sample article awaiting editorial review. It was submitted automatically by the content pipeline and has not yet been assigned a category.</p>
+
+      <h2>Background</h2>
+      <p>Automated content pipelines can ingest articles from RSS feeds, news APIs, or web scrapers and deposit them into the review queue. An editor then reads each piece, assigns a category, and decides whether to publish or reject it.</p>
+
+      <h2>Why Human Review Matters</h2>
+      <p>Even the most carefully tuned automated pipeline occasionally surfaces irrelevant, low-quality, or factually dubious content. Human editors act as the final quality gate before articles reach readers.</p>
+    `,
   },
   {
-    title: "5G技术如何改变我们的生活",
-    subtitle: "超高速网络带来的新机遇",
+    category_id: null,
+    title: 'AI Regulation Update: What the New EU Framework Means for Developers',
+    source: 'Ars Technica',
+    cover_image: null,
+    status: 'pending',
     content: `
-      <p>5G技术的普及正在为我们的生活和工作带来前所未有的变化，从智能家居到自动驾驶，5G的高速度、低延迟特性开启了许多新的可能性。</p>
-      
-      <h2>智能家居的升级</h2>
-      <p>5G网络使得智能家居设备之间的通信更加流畅，响应更加迅速。智能摄像头、智能音箱、智能家电等设备可以实时交互，为用户创造更加便捷的生活环境。</p>
-      
-      <h2>远程工作与教育</h2>
-      <p>5G的高带宽和低延迟使得远程视频会议更加清晰流畅，虚拟课堂更加沉浸，为远程工作和在线教育提供了更好的体验。</p>
-      
-      <h2>智慧城市</h2>
-      <p>5G技术为智慧城市建设提供了基础，智能交通系统、环境监测、公共安全等领域都将受益于5G网络的支持，提高城市管理效率。</p>
-      
-      <h2>新兴应用</h2>
-      <p>虚拟现实、增强现实、云游戏等新兴应用在5G网络的支持下将获得更好的用户体验，为娱乐和教育领域带来新的可能性。</p>
+      <p>The European Union's AI Act has entered its enforcement phase, and developers building products for EU markets need to understand its risk-based tier system.</p>
+
+      <h2>High-Risk Systems</h2>
+      <p>Systems used in critical infrastructure, education, employment, essential services, law enforcement, migration, and justice administration are classified as high-risk and subject to mandatory conformity assessments before deployment.</p>
+
+      <h2>Compliance Requirements</h2>
+      <p>High-risk AI systems must maintain detailed technical documentation, implement human-oversight mechanisms, and register in a public EU database. Penalties for non-compliance can reach €30 million or 6% of global annual revenue.</p>
+
+      <h2>What This Means for Developers</h2>
+      <p>Developers should audit their systems now, classify them under the Act's risk tiers, and begin building compliance documentation. The window for voluntary remediation is narrowing as enforcement begins in earnest.</p>
     `,
-    category_id: 2,
-    cover_image: "https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=5G%20technology%20network%20speed%20smart%20city%20future&image_size=landscape_16_9",
-    reading_time: 6,
-    status: "approved"
   },
-  {
-    title: "智能手表评测：2026年最新款对比",
-    subtitle: "从功能到设计的全面分析",
-    content: `
-      <p>2026年，智能手表市场迎来了多款新品，从苹果、三星到华为，各大厂商都推出了具有创新功能的产品。</p>
-      
-      <h2>Apple Watch Series 10</h2>
-      <p>最新的Apple Watch Series 10带来了更大的屏幕、更长的续航和更强大的健康监测功能。它支持血压监测、血糖趋势分析，成为真正的健康助手。</p>
-      
-      <h2>Samsung Galaxy Watch 7</h2>
-      <p>Samsung Galaxy Watch 7采用了更轻薄的设计，同时保持了强大的功能。它的旋转触控表圈设计更加流畅，电池续航达到了3天以上。</p>
-      
-      <h2>华为Watch GT 5</h2>
-      <p>华为Watch GT 5以其超长的电池续航著称，单次充电可以使用两周以上。它的运动模式更加丰富，支持100+种运动类型的监测。</p>
-      
-      <h2>综合评价</h2>
-      <p>不同品牌的智能手表各有特色，消费者可以根据自己的需求和使用习惯选择最适合自己的产品。无论是注重健康监测、运动追踪还是日常使用，都能找到合适的选择。</p>
-    `,
-    category_id: 3,
-    cover_image: "https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=smart%20watch%20tech%20gadget%20fitness%20tracking%20modern&image_size=landscape_16_9",
-    reading_time: 5,
-    status: "approved"
-  },
-  {
-    title: "科技行业并购潮：2026年趋势分析",
-    subtitle: "大型科技公司的战略布局",
-    content: `
-      <p>2026年，科技行业的并购活动持续活跃，大型科技公司通过收购来扩展业务领域、获取技术和人才。</p>
-      
-      <h2>AI领域的并购</h2>
-      <p>AI成为并购的热点领域，大型科技公司纷纷收购AI startups，以增强自己的AI能力。从自然语言处理到计算机视觉，各种AI技术都成为收购的目标。</p>
-      
-      <h2>元宇宙相关收购</h2>
-      <p>元宇宙概念的兴起带动了相关技术和内容公司的并购。虚拟现实、增强现实、游戏引擎等领域的公司成为收购的热门目标。</p>
-      
-      <h2>企业服务领域</h2>
-      <p>企业服务软件和SaaS公司也成为并购的重点，大型科技公司通过收购来完善自己的企业服务生态，提供更加全面的解决方案。</p>
-      
-      <h2>影响与趋势</h2>
-      <p>这些并购活动不仅改变了科技行业的格局，也影响了创新生态。大型公司通过并购获取创新技术，同时创业公司也有了更多的退出渠道，形成了良性循环。</p>
-    `,
-    category_id: 4,
-    cover_image: "https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=technology%20merger%20acquisition%20business%20finance%20strategy&image_size=landscape_16_9",
-    reading_time: 6,
-    status: "approved"
-  }
 ];
 
+// ── 插入数据 ──
+
 const insertArticle = db.prepare(`
-  INSERT INTO articles (title, subtitle, content, category_id, cover_image, reading_time, status, author_id, publish_time)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+  INSERT INTO articles (category_id, title, source, cover_image, content, status)
+  VALUES (?, ?, ?, ?, ?, ?)
 `);
 
-console.log('开始插入测试数据...');
+console.log('Inserting test articles...\n');
+
+let successCount = 0;
+let failCount = 0;
 
 articles.forEach((article, index) => {
   try {
     insertArticle.run(
-      article.title,
-      article.subtitle,
-      article.content,
-      article.category_id,
-      article.cover_image,
-      article.reading_time,
-      article.status,
-      1 // admin user id
+      article.category_id ?? null,
+      article.title ?? null,
+      article.source ?? null,
+      article.cover_image ?? null,
+      article.content.trim(),
+      article.status
     );
-    console.log(`成功插入文章 ${index + 1}: ${article.title}`);
+    console.log(`[OK] #${index + 1}  ${article.title || '(no title)'}  —  ${article.source}`);
+    successCount++;
   } catch (error) {
-    console.error(`插入文章 ${index + 1} 失败:`, error.message);
+    console.error(`[FAIL] #${index + 1}  ${error.message}`);
+    failCount++;
   }
 });
 
-console.log('测试数据插入完成！');
+console.log(`\nDone. ${successCount} inserted, ${failCount} failed.`);
 db.close();

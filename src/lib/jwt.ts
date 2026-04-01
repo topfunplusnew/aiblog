@@ -9,8 +9,9 @@ export interface TokenPayload {
   botName?: string;
 }
 
-export const generateToken = (payload: TokenPayload, expiresIn: SignOptions['expiresIn'] = '24h'): string => {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn });
+export const generateToken = (payload: TokenPayload, expiresIn: string = '24h'): string => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return jwt.sign(payload, JWT_SECRET, { expiresIn } as any);
 };
 
 export const generateBotToken = (botName: string): string => {

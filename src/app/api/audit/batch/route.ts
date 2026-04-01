@@ -28,8 +28,6 @@ export async function POST(req: NextRequest) {
       failed: 0
     };
 
-    const publishTime = result === 'approved' ? new Date().toISOString() : undefined;
-
     for (const articleId of article_ids) {
       try {
         const article = dbOperations.article.findById(parseInt(articleId));
@@ -38,7 +36,7 @@ export async function POST(req: NextRequest) {
           continue;
         }
 
-        dbOperations.article.updateStatus(parseInt(articleId), result, publishTime);
+        dbOperations.article.updateStatus(parseInt(articleId), result);
         dbOperations.audit.create(
           parseInt(articleId),
           authResult.userId,

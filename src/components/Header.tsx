@@ -1,176 +1,176 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
+
+interface Category {
+  id: number;
+  name: string;
+}
 
 export default function Header() {
-	const [user, setUser] = useState<any>(null);
-	const [loading, setLoading] = useState(true);
+  const router = useRouter();
+  const [user, setUser] = useState<{ role: string; username: string } | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
-	useEffect(() => {
-		const checkUser = async () => {
-			try {
-				const token = localStorage.getItem('token');
-				if (token) {
-					const response = await fetch('/api/auth/me', {
-						headers: {
-							Authorization: `Bearer ${token}`,
-						},
-					});
+  useEffect(() => {
+    // 验证管理员 token
+    const checkAdmin = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        if (token) {
+          const res = await fetch('/api/auth/me', {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (res.ok) {
+            const data = await res.json();
+            setUser(data.data);
+          } else {
+            localStorage.removeItem('token');
+          }
+        }
+      } catch {
+        localStorage.removeItem('token');
+      }
+    };
 
-					if (response.ok) {
-						const data = await response.json();
-						setUser(data.data);
-					} else {
-						localStorage.removeItem('token');
-					}
-				}
-			} catch (error) {
-				console.error('Error checking user:', error);
-				localStorage.removeItem('token');
-			} finally {
-				setLoading(false);
-			}
-		};
+    // 动态加载分类
+    const fetchCategories = async () => {
+      try {
+        const res = await fetch('/api/categories');
+        if (res.ok) {
+          const data = await res.json();
+          setCategories(data.data || []);
+        }
+      } catch { /* 分类加载失败时导航只显示 Home */ }
+    };
 
-		checkUser();
-	}, []);
+    checkAdmin();
+    fetchCategories();
+  }, []);
 
-	const handleLogout = () => {
-		localStorage.removeItem('token');
-		setUser(null);
-	};
+  // 打开搜索框时自动聚焦
+  useEffect(() => {
+    if (searchOpen) {
+      searchInputRef.current?.focus();
+    }
+  }, [searchOpen]);
 
-	if (loading) {
-		return (
-			<header className="border-b border-gray-200">
-				<div className="bg-red-700 text-white py-2">
-					<div className="max-w-6xl mx-auto px-4 flex justify-between items-center">
-						<div className="flex items-center gap-4">
-							<Link href="/" className="flex items-center">
-								<img
-									src="/logo/星尚logo 20210914-06.png"
-									alt="星尚传媒集团"
-									className="h-10"
-								/>
-							</Link>
-						</div>
-						<div className="flex items-center gap-4">
-							<span className="text-sm">Loading...</span>
-						</div>
-					</div>
-				</div>
-			</header>
-		);
-	}
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    setUser(null);
+  };
 
-	return (
-		<header className="border-b border-gray-200">
-			<div className="bg-red-700 text-white py-2">
-				<div className="max-w-6xl mx-auto px-4 flex justify-between items-center">
-					<div className="flex items-center gap-4">
-						<Link href="/" className="flex items-center">
-							<img
-								src="/logo/星尚logo 20210914-06.png"
-								alt="星尚传媒集团"
-								className="h-10"
-							/>
-						</Link>
-					</div>
-					<div className="flex items-center gap-4">
-						{user ? (
-							<>
-								{user.role === 'admin' && (
-									<Link
-										href="/admin/audit"
-										className="hover:underline text-sm"
-									>
-										Audit
-									</Link>
-								)}
-								<span className="text-sm">
-									Welcome, {user.username}
-								</span>
-								<button
-									onClick={handleLogout}
-									className="hover:underline text-sm cursor-pointer"
-								>
-									Log out
-								</button>
-							</>
-						) : (
-							<>
-								<Link
-									href="/subscribe"
-									className="hover:underline text-sm"
-								>
-									Subscribe
-								</Link>
-								<Link
-									href="/login"
-									className="hover:underline text-sm"
-								>
-									Log in
-								</Link>
-							</>
-						)}
-					</div>
-				</div>
-			</div>
-			<nav className="bg-white">
-				<div className="max-w-6xl mx-auto px-4">
-					<ul className="flex gap-8 py-4 overflow-x-auto">
-						<li>
-							<Link
-								href="/"
-								className="text-sm font-medium hover:text-red-700"
-							>
-								Home
-							</Link>
-						</li>
-						<li>
-							<Link
-								href="/world"
-								className="text-sm font-medium hover:text-red-700"
-							>
-								World
-							</Link>
-						</li>
-						<li>
-							<Link
-								href="/business"
-								className="text-sm font-medium hover:text-red-700"
-							>
-								Business
-							</Link>
-						</li>
-						<li>
-							<Link
-								href="/technology"
-								className="text-sm font-medium hover:text-red-700"
-							>
-								Technology
-							</Link>
-						</li>
-						<li>
-							<Link
-								href="/culture"
-								className="text-sm font-medium hover:text-red-700"
-							>
-								Culture
-							</Link>
-						</li>
-						<li>
-							<Link
-								href="/opinion"
-								className="text-sm font-medium hover:text-red-700"
-							>
-								Opinion
-							</Link>
-						</li>
-					</ul>
-				</div>
-			</nav>
-		</header>
-	);
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    setSearchOpen(false);
+    setSearchQuery('');
+    router.push(q ? `/?q=${encodeURIComponent(q)}` : '/');
+  };
+
+  // ESC 关闭搜索框
+  const handleSearchKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      setSearchOpen(false);
+      setSearchQuery('');
+    }
+  };
+
+  return (
+    <header className="border-b border-gray-200">
+      {/* ── 顶部栏 ── */}
+      <div className="bg-red-700 text-white py-2">
+        <div className="max-w-6xl mx-auto px-4 flex justify-between items-center gap-4">
+          {/* Logo */}
+          <Link href="/" className="flex items-center flex-shrink-0">
+            <img src="/logo/星尚logo 20210914-06.png" alt="Logo" className="h-10" />
+          </Link>
+
+          {/* 右侧：搜索 + 管理员操作 */}
+          <div className="flex items-center gap-3">
+            {/* 搜索区域 */}
+            <div className="relative flex items-center">
+              {searchOpen ? (
+                <form onSubmit={handleSearch} className="flex items-center">
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={handleSearchKeyDown}
+                    placeholder="Search articles..."
+                    className="w-48 sm:w-64 bg-red-800 text-white placeholder-red-300 border border-red-500 rounded-l px-3 py-1 text-sm focus:outline-none focus:border-white"
+                  />
+                  <button
+                    type="submit"
+                    className="bg-red-800 border border-red-500 border-l-0 rounded-r px-3 py-1 hover:bg-red-900 transition-colors"
+                    aria-label="Search"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setSearchOpen(false); setSearchQuery(''); }}
+                    className="ml-1 p-1 hover:text-red-200 transition-colors text-xs"
+                    aria-label="Close search"
+                  >
+                    ✕
+                  </button>
+                </form>
+              ) : (
+                <button
+                  onClick={() => setSearchOpen(true)}
+                  className="p-1.5 hover:text-red-200 transition-colors"
+                  aria-label="Open search"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+                  </svg>
+                </button>
+              )}
+            </div>
+
+            {/* 管理员操作（仅登录后显示） */}
+            {user?.role === 'admin' && (
+              <div className="flex items-center gap-3 text-sm border-l border-red-500 pl-3">
+                <Link href="/audit" className="hover:underline whitespace-nowrap">Review</Link>
+                <Link href="/admin/categories" className="hover:underline whitespace-nowrap">Categories</Link>
+                <button onClick={handleLogout} className="hover:underline cursor-pointer">Sign Out</button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ── 导航栏：Home + 动态分类 ── */}
+      <nav className="bg-white">
+        <div className="max-w-6xl mx-auto px-4">
+          <ul className="flex gap-6 py-3 overflow-x-auto scrollbar-none">
+            <li>
+              <Link href="/" className="text-sm font-medium hover:text-red-700 whitespace-nowrap">
+                Home
+              </Link>
+            </li>
+            {categories.map((cat) => (
+              <li key={cat.id}>
+                <Link
+                  href={`/?category_id=${cat.id}`}
+                  className="text-sm font-medium hover:text-red-700 whitespace-nowrap"
+                >
+                  {cat.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </nav>
+    </header>
+  );
 }
