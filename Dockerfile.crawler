@@ -1,0 +1,26 @@
+# syntax=docker/dockerfile:1.7
+
+ARG APT_MIRROR=mirrors.aliyun.com
+
+FROM python:3.12-slim-bookworm
+
+WORKDIR /app
+
+ARG APT_MIRROR
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+  sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources \
+  && apt-get update \
+  && apt-get install -y --no-install-recommends cron ca-certificates curl \
+  && rm -rf /var/lib/apt/lists/*
+
+COPY spider ./spider
+COPY docker/crawler/entrypoint.sh /usr/local/bin/crawler-entrypoint.sh
+COPY docker/crawler/run-crawler.sh /usr/local/bin/run-crawler.sh
+
+RUN chmod +x /usr/local/bin/crawler-entrypoint.sh /usr/local/bin/run-crawler.sh \
+  && mkdir -p /var/log/crawler
+
+ENTRYPOINT ["/usr/local/bin/crawler-entrypoint.sh"]

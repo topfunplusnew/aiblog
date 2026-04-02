@@ -31,7 +31,7 @@ node scripts/init-db.js
 
 该脚本会：
 - 创建 `data/blog.db` 数据库文件（已存在则删除重建）
-- 建立所有表：`users`、`categories`、`articles`、`audit_logs`、`bot_tokens`
+- 建立所有表：`users`、`categories`、`articles`、`audit_logs`、`bot_tokens`、`crawl_jobs`、`crawl_items`
 - 创建默认管理员账号
 
 **默认管理员账号：**
@@ -73,6 +73,14 @@ cp .env.production.example .env.production
 ./startup.sh
 ```
 
+如需同时启动定时爬虫：
+
+```bash
+cp .env.production.example .env.production
+# 在 .env.production 中填写 CRAWLER_BOT_TOKEN
+ENABLE_CRAWLER=true ./startup.sh
+```
+
 生产部署使用 `docker-compose.prod.yml` 拉取 GHCR 镜像，详细流程见 `DEPLOYMENT.md`。
 
 ---
@@ -83,6 +91,14 @@ cp .env.production.example .env.production
 scripts/
   init-db.js              # 数据库初始化（建表 + 管理员账号）
   generate-test-data.js   # 模拟数据导入
+
+spider/
+  tmtpost_search_ids.py   # TMTPost 抓取 + 导入脚本
+
+docker/
+  crawler/
+    entrypoint.sh         # crawler 容器启动时生成 crontab
+    run-crawler.sh        # cron 实际执行的抓取脚本包装器
 
 src/
   app/
@@ -135,6 +151,22 @@ Content-Type: application/json
 }
 ```
 
+### 采集导入 API
+
+TMTPost 爬虫通过专用导入接口进入系统：
+
+```bash
+POST /api/ingest/tmtpost
+Authorization: Bearer <bot_token>
+Content-Type: application/json
+```
+
+服务端会：
+- 记录 `crawl_jobs` 和 `crawl_items`
+- 根据 `source_platform + external_id` 去重
+- 将新内容写入 `articles`
+- 默认状态设为 `pending`
+
 ---
 
 ## 审核流程
@@ -163,5 +195,7 @@ npm run dev
 ## Docker 说明
 
 - `docker-compose.yaml` 面向本地环境，会基于当前源码 `build` 出 `ai-blog:local`
-- `docker-compose.prod.yml` 面向服务器环境，会直接拉取 `${IMAGE_NAME}:${IMAGE_TAG}`
+- `docker-compose.prod.yml` 面向服务器环境，`app` 使用 `${IMAGE_NAME}:${IMAGE_TAG}`，`crawler` 使用 `${CRAWLER_IMAGE_NAME}:${CRAWLER_IMAGE_TAG}`
+- `crawler` 服务是可选 profile，只有在 `ENABLE_CRAWLER=true` 时才会通过 `startup.sh` 启动
+- crawler 容器内部通过 cron 定时执行 `spider/tmtpost_search_ids.py`，并调用 `/api/ingest/tmtpost`
 - 应用启动时会自动创建 `data/blog.db`、建表并插入默认管理员账号；`scripts/init-db.js` 仍然用于“删除旧库并重建”的场景

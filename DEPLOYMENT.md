@@ -48,12 +48,26 @@ ADMIN_EMAIL=admin@xinshang.com
 ADMIN_PASSWORD=replace-with-a-strong-password
 IMAGE_NAME=ghcr.io/your-github-username/ai-blog
 IMAGE_TAG=latest
+ENABLE_CRAWLER=false
+CRAWLER_IMAGE_NAME=ghcr.io/your-github-username/ai-blog-crawler
+CRAWLER_IMAGE_TAG=latest
+CRAWLER_BOT_TOKEN=
+CRAWLER_IMPORT_URL=http://app:3000/api/ingest/tmtpost
+CRAWLER_CRON_SCHEDULE=0 * * * *
+CRAWLER_QUERY=ai
+CRAWLER_SUBTYPE=news
+CRAWLER_BASIS=time
+CRAWLER_DETAIL_COUNT=5
+CRAWLER_MAX_PAGES=10
+CRAWLER_LIMIT=10
 ```
 
 Do not commit the real `.env.production`. Put the full env content into the GitHub secret `APP_ENV_FILE`.
 
 `docker-compose.yaml` is for local `docker compose up --build`.
-`docker-compose.prod.yml` is for server deployment that pulls a prebuilt image from GHCR.
+`docker-compose.prod.yml` is for server deployment.
+
+The crawler is optional and runs under the compose profile `crawler`. When enabled, it uses cron inside a separate container and posts scraped content to `http://app:3000/api/ingest/tmtpost`.
 
 ## Required GitHub secrets
 
@@ -93,9 +107,23 @@ If your SSH user cannot run Docker, add it to the docker group and re-login.
 3. Push to `stage` or manually run the `Deploy` workflow
 4. Visit `http://your-server-ip:3000`
 
+## Enable the scheduled crawler
+
+1. Log in as admin and call `POST /api/auth/bot-token` to create a dedicated bot token
+2. Put that token into `CRAWLER_BOT_TOKEN`
+3. Set `ENABLE_CRAWLER=true`
+4. Adjust `CRAWLER_CRON_SCHEDULE` if needed
+
+With the local helper script this becomes:
+
+```bash
+ENABLE_CRAWLER=true ./startup.sh
+```
+
 ## Notes
 
 - The workflow tags images with both `latest` and the commit SHA
 - The server deploys the SHA tag for deterministic releases
 - SQLite data is stored outside the container in `./data`
 - The app creates tables automatically on first boot, but `scripts/init-db.js` still resets the database locally when you need a clean rebuild
+- If you use the crawler in production, make sure outbound access to `www.tmtpost.com` and `api.tmtpost.com` is allowed

@@ -153,6 +153,9 @@ export default function AuditPage() {
           <Link href="/admin/categories" className="text-sm text-blue-600 hover:underline">
             Manage Categories
           </Link>
+          <Link href="/admin/crawler" className="text-sm text-blue-600 hover:underline">
+            Crawler Token
+          </Link>
           <Link href="/" className="text-sm text-gray-600 hover:underline">
             ← Back to Home
           </Link>

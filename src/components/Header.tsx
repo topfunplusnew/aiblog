@@ -142,6 +142,7 @@ export default function Header() {
               <div className="flex items-center gap-3 text-sm border-l border-red-500 pl-3">
                 <Link href="/audit" className="hover:underline whitespace-nowrap">Review</Link>
                 <Link href="/admin/categories" className="hover:underline whitespace-nowrap">Categories</Link>
+                <Link href="/admin/crawler" className="hover:underline whitespace-nowrap">Crawler</Link>
                 <button onClick={handleLogout} className="hover:underline cursor-pointer">Sign Out</button>
               </div>
             )}

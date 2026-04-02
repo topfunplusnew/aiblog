@@ -14,3 +14,30 @@ services:
       - "${APP_PORT:-3000}:3000"
     volumes:
       - ./data:/app/data
+
+  crawler:
+    profiles:
+      - crawler
+    build:
+      context: .
+      dockerfile: Dockerfile.crawler
+      args:
+        APT_MIRROR: ${APT_MIRROR:-mirrors.aliyun.com}
+    image: ai-blog-crawler:local
+    container_name: ai-blog-crawler
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      IMPORT_URL: ${CRAWLER_IMPORT_URL:-http://app:3000/api/ingest/tmtpost}
+      CRON_SCHEDULE: ${CRAWLER_CRON_SCHEDULE:-0 * * * *}
+      QUERY: ${CRAWLER_QUERY:-ai}
+      SUBTYPE: ${CRAWLER_SUBTYPE:-news}
+      BASIS: ${CRAWLER_BASIS:-time}
+      DETAIL_COUNT: ${CRAWLER_DETAIL_COUNT:-5}
+      MAX_PAGES: ${CRAWLER_MAX_PAGES:-10}
+      LIMIT: ${CRAWLER_LIMIT:-10}
+      BOT_TOKEN: ${CRAWLER_BOT_TOKEN:-}
+      LOG_FILE: ${CRAWLER_LOG_FILE:-/var/log/crawler/cron.log}
+    depends_on:
+      - app
