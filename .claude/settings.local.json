@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mkdir -p \"/d/programme/自动化网站/ai-blog/src/app/\\(main\\)/articles/[id]\")",
+      "Bash(cp \"/d/programme/自动化网站/ai-blog/src/app/articles/[id]/page.tsx\" \"/d/programme/自动化网站/ai-blog/src/app/\\(main\\)/articles/[id]/page.tsx\")",
+      "Bash(rm -f /d/programme/自动化网站/ai-blog/src/app/page.tsx '/d/programme/自动化网站/ai-blog/src/app/articles/[id]/page.tsx' /d/programme/自动化网站/ai-blog/src/app/audit/page.tsx)",
+      "Bash(rmdir \"/d/programme/自动化网站/ai-blog/src/app/articles/[id]\")",
+      "Bash(node scripts/init-db.js)",
+      "Bash(node scripts/generate-test-data.js)",
+      "Bash(npx tsc:*)",
+      "Bash(npm run:*)",
+      "Bash(python3 -m json.tool)",
+      "Read(//tmp/**)",
+      "Bash(curl -s http://localhost:3000/api/categories)",
+      "Bash(curl -s \"http://localhost:3000/api/articles?status=approved&limit=3\")",
+      "Bash(node -e \"const d=require\\('fs'\\).readFileSync\\('/dev/stdin','utf8'\\); const j=JSON.parse\\(d\\); j.data.data.forEach\\(a=>console.log\\(a.id, '|', a.source, '|', a.title?.slice\\(0,40\\)\\)\\)\")",
+      "Bash(curl -s \"http://localhost:3000/api/audit/pending\" -H \"Authorization: Bearer invalid\")"
+    ]
+  }
+}
