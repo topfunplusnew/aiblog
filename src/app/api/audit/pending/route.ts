@@ -3,6 +3,8 @@ import { adminMiddleware } from '@/lib/auth';
 import { dbOperations } from '@/lib/db';
 import { successResponse, invalidParamsResponse } from '@/lib/response';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(req: NextRequest) {
   const authResult = await adminMiddleware(req);
   

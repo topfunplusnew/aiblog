@@ -3,6 +3,8 @@ import { adminMiddleware } from '@/lib/auth';
 import { dbOperations } from '@/lib/db';
 import { successResponse, invalidParamsResponse, categoryExistsResponse } from '@/lib/response';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   try {
     const categories = dbOperations.category.getAll();

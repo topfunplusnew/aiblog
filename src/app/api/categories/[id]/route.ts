@@ -3,6 +3,8 @@ import { adminMiddleware } from '@/lib/auth';
 import { dbOperations } from '@/lib/db';
 import { successResponse, notFoundResponse, invalidParamsResponse, categoryExistsResponse } from '@/lib/response';
 
+export const dynamic = 'force-dynamic';
+
 interface RouteContext {
   params: Promise<{ id: string }>;
 }

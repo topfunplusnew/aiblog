@@ -3,6 +3,8 @@ import { adminOrBotMiddleware } from '@/lib/auth';
 import { dbOperations } from '@/lib/db';
 import { successResponse, invalidParamsResponse } from '@/lib/response';
 
+export const dynamic = 'force-dynamic';
+
 /** 获取文章列表（公开接口）
  *  支持参数：
  *    status      - 状态筛选（默认 approved）
