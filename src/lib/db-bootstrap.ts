@@ -57,7 +57,83 @@ const schemaSql = `
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     is_active  BOOLEAN DEFAULT 1
   );
+
+  CREATE TABLE IF NOT EXISTS crawl_jobs (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_name      TEXT NOT NULL,
+    query            TEXT,
+    subtype          TEXT,
+    requested_count  INTEGER NOT NULL DEFAULT 0,
+    discovered_count INTEGER NOT NULL DEFAULT 0,
+    imported_count   INTEGER NOT NULL DEFAULT 0,
+    skipped_count    INTEGER NOT NULL DEFAULT 0,
+    failed_count     INTEGER NOT NULL DEFAULT 0,
+    status           TEXT NOT NULL DEFAULT 'running',
+    error_message    TEXT,
+    created_at       DATETIME DEFAULT CURRENT_TIMESTAMP,
+    finished_at      DATETIME
+  );
+
+  CREATE TABLE IF NOT EXISTS crawl_items (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id        INTEGER NOT NULL,
+    source_name   TEXT NOT NULL,
+    external_id   TEXT NOT NULL,
+    source_url    TEXT,
+    title         TEXT,
+    raw_payload   TEXT NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'processing',
+    article_id    INTEGER,
+    error_message TEXT,
+    created_at    DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
 `;
+
+function getTableColumns(db: Database.Database, tableName: string): Set<string> {
+  const columns = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{ name: string }>;
+  return new Set(columns.map((column) => column.name));
+}
+
+function ensureColumn(
+  db: Database.Database,
+  tableName: string,
+  columnName: string,
+  columnSql: string,
+): void {
+  const columns = getTableColumns(db, tableName);
+  if (!columns.has(columnName)) {
+    db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${columnSql}`);
+  }
+}
+
+function applyRuntimeMigrations(db: Database.Database): void {
+  ensureColumn(db, "articles", "source", "TEXT");
+  ensureColumn(db, "articles", "source_platform", "TEXT");
+  ensureColumn(db, "articles", "source_url", "TEXT");
+  ensureColumn(db, "articles", "external_id", "TEXT");
+  ensureColumn(db, "articles", "import_job_id", "INTEGER");
+  ensureColumn(db, "audit_logs", "category_id", "INTEGER");
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_articles_status_created_at
+    ON articles (status, created_at DESC);
+
+    CREATE INDEX IF NOT EXISTS idx_articles_source_external
+    ON articles (source_platform, external_id);
+
+    CREATE INDEX IF NOT EXISTS idx_crawl_jobs_source_created_at
+    ON crawl_jobs (source_name, created_at DESC);
+
+    CREATE INDEX IF NOT EXISTS idx_crawl_items_job_id
+    ON crawl_items (job_id);
+
+    CREATE INDEX IF NOT EXISTS idx_crawl_items_article_id
+    ON crawl_items (article_id);
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_crawl_items_source_external
+    ON crawl_items (source_name, external_id);
+  `);
+}
 
 export function resolveDbPath(): string {
   return path.join(/* turbopackIgnore: true */ process.cwd(), "data", "blog.db");
@@ -101,6 +177,7 @@ export function prepareDatabaseForOpen(dbPath: string): void {
 export function initializeDatabase(db: Database.Database): void {
   db.pragma(`journal_mode = ${SQLITE_JOURNAL_MODE}`);
   db.exec(schemaSql);
+  applyRuntimeMigrations(db);
 
   const hashedPassword = bcrypt.hashSync(DEFAULT_ADMIN_PASSWORD, 12);
   const insertUser = db.prepare(`

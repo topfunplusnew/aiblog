@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyToken, TokenPayload } from './jwt';
-import { unauthorizedResponse, forbiddenResponse } from './response';
+import { unauthorizedResponse, forbiddenResponse, botTokenInvalidResponse } from './response';
+import { dbOperations } from './db';
 
 export interface AuthenticatedRequest extends NextRequest {
   user?: TokenPayload;
@@ -20,6 +21,17 @@ export const authMiddleware = async (
   
   try {
     const payload = verifyToken(token);
+
+    if (payload.role === 'bot' || payload.type === 'bot') {
+      const activeBotToken = dbOperations.bot.findByToken(token);
+      if (!activeBotToken) {
+        return NextResponse.json(botTokenInvalidResponse(), { status: 401 });
+      }
+
+      if (payload.botName && activeBotToken.bot_name !== payload.botName) {
+        return NextResponse.json(botTokenInvalidResponse(), { status: 401 });
+      }
+    }
     
     if (requiredRoles && !requiredRoles.includes(payload.role)) {
       return NextResponse.json(forbiddenResponse(), { status: 403 });

@@ -56,6 +56,14 @@ export interface Article {
   title: string | null;
   /** 文章来源（如：新浪科技、36氪等），页面展示时作为主要标识 */
   source: string | null;
+  /** 外部来源平台标识，如 tmtpost */
+  source_platform: string | null;
+  /** 外部来源原始链接 */
+  source_url: string | null;
+  /** 外部来源唯一 ID */
+  external_id: string | null;
+  /** 对应的采集任务 ID */
+  import_job_id: number | null;
   /** 封面图片URL */
   cover_image: string | null;
   /** 文章正文内容（支持HTML格式） */
@@ -98,6 +106,38 @@ export interface BotToken {
   created_at: string;
   /** 是否启用 */
   is_active: boolean;
+}
+
+/** 采集任务 */
+export interface CrawlJob {
+  id: number;
+  source_name: string;
+  query: string | null;
+  subtype: string | null;
+  requested_count: number;
+  discovered_count: number;
+  imported_count: number;
+  skipped_count: number;
+  failed_count: number;
+  status: 'running' | 'completed' | 'failed';
+  error_message: string | null;
+  created_at: string;
+  finished_at: string | null;
+}
+
+/** 采集明细 */
+export interface CrawlItem {
+  id: number;
+  job_id: number;
+  source_name: string;
+  external_id: string;
+  source_url: string | null;
+  title: string | null;
+  raw_payload: string;
+  status: 'processing' | 'imported' | 'failed';
+  article_id: number | null;
+  error_message: string | null;
+  created_at: string;
 }
 
 // =============================================
@@ -213,20 +253,45 @@ export const dbOperations = {
       return stmt.get(id) as Article | undefined;
     },
 
+    findBySourceExternal: (sourcePlatform: string, externalId: string): Article | undefined => {
+      const stmt = db.prepare(`
+        SELECT * FROM articles
+        WHERE source_platform = ? AND external_id = ?
+      `);
+      return stmt.get(sourcePlatform, externalId) as Article | undefined;
+    },
+
     /** 创建文章（Bot脚本调用，content 必填，其余可选） */
     create: (data: {
       title?: string;
       source?: string;
+      source_platform?: string;
+      source_url?: string;
+      external_id?: string;
+      import_job_id?: number;
       cover_image?: string;
       content: string;
     }): Article => {
       const stmt = db.prepare(`
-        INSERT INTO articles (title, source, cover_image, content)
-        VALUES (?, ?, ?, ?)
+        INSERT INTO articles (
+          title,
+          source,
+          source_platform,
+          source_url,
+          external_id,
+          import_job_id,
+          cover_image,
+          content
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const result = stmt.run(
         data.title || null,
         data.source || null,
+        data.source_platform || null,
+        data.source_url || null,
+        data.external_id || null,
+        data.import_job_id || null,
         data.cover_image || null,
         data.content
       );
@@ -237,6 +302,10 @@ export const dbOperations = {
     update: (id: number, data: {
       title?: string;
       source?: string;
+      source_platform?: string;
+      source_url?: string;
+      external_id?: string;
+      import_job_id?: number;
       cover_image?: string;
       content?: string;
       category_id?: number;
@@ -246,6 +315,10 @@ export const dbOperations = {
 
       if (data.title !== undefined) { fields.push('title = ?'); params.push(data.title); }
       if (data.source !== undefined) { fields.push('source = ?'); params.push(data.source); }
+      if (data.source_platform !== undefined) { fields.push('source_platform = ?'); params.push(data.source_platform); }
+      if (data.source_url !== undefined) { fields.push('source_url = ?'); params.push(data.source_url); }
+      if (data.external_id !== undefined) { fields.push('external_id = ?'); params.push(data.external_id); }
+      if (data.import_job_id !== undefined) { fields.push('import_job_id = ?'); params.push(data.import_job_id); }
       if (data.cover_image !== undefined) { fields.push('cover_image = ?'); params.push(data.cover_image); }
       if (data.content !== undefined) { fields.push('content = ?'); params.push(data.content); }
       if (data.category_id !== undefined) { fields.push('category_id = ?'); params.push(data.category_id); }
@@ -394,6 +467,163 @@ export const dbOperations = {
     findById: (id: number): BotToken | undefined => {
       const stmt = db.prepare('SELECT * FROM bot_tokens WHERE id = ?');
       return stmt.get(id) as BotToken | undefined;
+    }
+  },
+
+  // ---------- 采集任务相关操作 ----------
+  crawlJob: {
+    create: (data: {
+      sourceName: string;
+      query?: string;
+      subtype?: string;
+      requestedCount?: number;
+    }): CrawlJob => {
+      const stmt = db.prepare(`
+        INSERT INTO crawl_jobs (source_name, query, subtype, requested_count)
+        VALUES (?, ?, ?, ?)
+      `);
+      const result = stmt.run(
+        data.sourceName,
+        data.query || null,
+        data.subtype || null,
+        data.requestedCount || 0
+      );
+      return dbOperations.crawlJob.findById(result.lastInsertRowid as number)!;
+    },
+
+    finish: (id: number, data: {
+      discoveredCount: number;
+      importedCount: number;
+      skippedCount: number;
+      failedCount: number;
+      status: 'completed' | 'failed';
+      errorMessage?: string;
+    }): boolean => {
+      const stmt = db.prepare(`
+        UPDATE crawl_jobs
+        SET discovered_count = ?,
+            imported_count = ?,
+            skipped_count = ?,
+            failed_count = ?,
+            status = ?,
+            error_message = ?,
+            finished_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `);
+      const result = stmt.run(
+        data.discoveredCount,
+        data.importedCount,
+        data.skippedCount,
+        data.failedCount,
+        data.status,
+        data.errorMessage || null,
+        id
+      );
+      return result.changes > 0;
+    },
+
+    findById: (id: number): CrawlJob | undefined => {
+      const stmt = db.prepare('SELECT * FROM crawl_jobs WHERE id = ?');
+      return stmt.get(id) as CrawlJob | undefined;
+    },
+
+    getRecentBySource: (sourceName: string, limit: number = 20): CrawlJob[] => {
+      const stmt = db.prepare(`
+        SELECT * FROM crawl_jobs
+        WHERE source_name = ?
+        ORDER BY created_at DESC
+        LIMIT ?
+      `);
+      return stmt.all(sourceName, limit) as CrawlJob[];
+    }
+  },
+
+  // ---------- 采集明细相关操作 ----------
+  crawlItem: {
+    create: (data: {
+      jobId: number;
+      sourceName: string;
+      externalId: string;
+      sourceUrl?: string;
+      title?: string;
+      rawPayload: string;
+    }): CrawlItem => {
+      const stmt = db.prepare(`
+        INSERT INTO crawl_items (job_id, source_name, external_id, source_url, title, raw_payload, status)
+        VALUES (?, ?, ?, ?, ?, ?, 'processing')
+      `);
+      const result = stmt.run(
+        data.jobId,
+        data.sourceName,
+        data.externalId,
+        data.sourceUrl || null,
+        data.title || null,
+        data.rawPayload
+      );
+      return dbOperations.crawlItem.findById(result.lastInsertRowid as number)!;
+    },
+
+    findById: (id: number): CrawlItem | undefined => {
+      const stmt = db.prepare('SELECT * FROM crawl_items WHERE id = ?');
+      return stmt.get(id) as CrawlItem | undefined;
+    },
+
+    findBySourceAndExternalId: (sourceName: string, externalId: string): CrawlItem | undefined => {
+      const stmt = db.prepare(`
+        SELECT * FROM crawl_items
+        WHERE source_name = ? AND external_id = ?
+      `);
+      return stmt.get(sourceName, externalId) as CrawlItem | undefined;
+    },
+
+    markProcessing: (id: number, data: {
+      jobId: number;
+      sourceUrl?: string;
+      title?: string;
+      rawPayload: string;
+    }): boolean => {
+      const stmt = db.prepare(`
+        UPDATE crawl_items
+        SET job_id = ?,
+            source_url = ?,
+            title = ?,
+            raw_payload = ?,
+            status = 'processing',
+            article_id = NULL,
+            error_message = NULL
+        WHERE id = ?
+      `);
+      const result = stmt.run(
+        data.jobId,
+        data.sourceUrl || null,
+        data.title || null,
+        data.rawPayload,
+        id
+      );
+      return result.changes > 0;
+    },
+
+    markImported: (id: number, articleId: number): boolean => {
+      const stmt = db.prepare(`
+        UPDATE crawl_items
+        SET status = 'imported',
+            article_id = ?,
+            error_message = NULL
+        WHERE id = ?
+      `);
+      const result = stmt.run(articleId, id);
+      return result.changes > 0;
+    },
+
+    markFailed: (id: number, errorMessage: string): boolean => {
+      const stmt = db.prepare(`
+        UPDATE crawl_items
+        SET status = 'failed',
+            error_message = ?
+        WHERE id = ?
+      `);
+      const result = stmt.run(errorMessage, id);
+      return result.changes > 0;
     }
   }
 };

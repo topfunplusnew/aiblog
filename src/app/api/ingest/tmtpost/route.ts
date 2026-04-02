@@ -1,0 +1,177 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { adminMiddleware, adminOrBotMiddleware } from '@/lib/auth';
+import { dbOperations } from '@/lib/db';
+import { invalidParamsResponse, successResponse } from '@/lib/response';
+import Logger from '@/lib/logger';
+
+export const dynamic = 'force-dynamic';
+
+const SOURCE_NAME = 'tmtpost';
+
+interface TmtpostImportItem {
+  external_id: string;
+  source_url?: string;
+  source_label?: string;
+  title?: string;
+  content: string;
+  cover_image?: string;
+  raw_payload?: unknown;
+}
+
+function normalizeExternalId(value: string): string {
+  return value.trim().replace(/\.html$/i, '');
+}
+
+function toJsonString(value: unknown): string {
+  return JSON.stringify(value ?? {}, null, 0);
+}
+
+export async function GET(req: NextRequest) {
+  const authResult = await adminMiddleware(req);
+  if (authResult instanceof NextResponse) {
+    return authResult;
+  }
+
+  const { searchParams } = new URL(req.url);
+  const limit = Math.max(1, Math.min(100, parseInt(searchParams.get('limit') || '20', 10)));
+  const jobs = dbOperations.crawlJob.getRecentBySource(SOURCE_NAME, limit);
+  return NextResponse.json(successResponse(jobs));
+}
+
+export async function POST(req: NextRequest) {
+  const authResult = await adminOrBotMiddleware(req);
+  if (authResult instanceof NextResponse) {
+    return authResult;
+  }
+
+  let jobId: number | null = null;
+  const stats = {
+    discovered: 0,
+    imported: 0,
+    skipped: 0,
+    failed: 0,
+  };
+
+  try {
+    const body = await req.json();
+    const query = typeof body.query === 'string' ? body.query : '';
+    const subtype = typeof body.subtype === 'string' ? body.subtype : 'news';
+    const items = Array.isArray(body.items) ? (body.items as TmtpostImportItem[]) : null;
+
+    if (!items || items.length === 0) {
+      return NextResponse.json(invalidParamsResponse('items array is required'));
+    }
+
+    const job = dbOperations.crawlJob.create({
+      sourceName: SOURCE_NAME,
+      query,
+      subtype,
+      requestedCount: Number(body.requested_count) || items.length,
+    });
+    jobId = job.id;
+    stats.discovered = items.length;
+
+    const importedArticles: Array<{ article_id: number; external_id: string }> = [];
+
+    for (const item of items) {
+      const externalId = typeof item.external_id === 'string' ? normalizeExternalId(item.external_id) : '';
+      if (!externalId || !item.content?.trim()) {
+        stats.failed++;
+        continue;
+      }
+
+      const existingArticle = dbOperations.article.findBySourceExternal(SOURCE_NAME, externalId);
+      if (existingArticle) {
+        stats.skipped++;
+        continue;
+      }
+
+      const payloadJson = toJsonString(item.raw_payload ?? item);
+      const existingCrawlItem = dbOperations.crawlItem.findBySourceAndExternalId(SOURCE_NAME, externalId);
+
+      let crawlItemId: number;
+      if (existingCrawlItem?.article_id) {
+        stats.skipped++;
+        continue;
+      }
+
+      if (existingCrawlItem) {
+        dbOperations.crawlItem.markProcessing(existingCrawlItem.id, {
+          jobId: job.id,
+          sourceUrl: item.source_url,
+          title: item.title,
+          rawPayload: payloadJson,
+        });
+        crawlItemId = existingCrawlItem.id;
+      } else {
+        const createdItem = dbOperations.crawlItem.create({
+          jobId: job.id,
+          sourceName: SOURCE_NAME,
+          externalId,
+          sourceUrl: item.source_url,
+          title: item.title,
+          rawPayload: payloadJson,
+        });
+        crawlItemId = createdItem.id;
+      }
+
+      try {
+        const article = dbOperations.article.create({
+          title: item.title,
+          source: item.source_label || '钛媒体',
+          source_platform: SOURCE_NAME,
+          source_url: item.source_url,
+          external_id: externalId,
+          import_job_id: job.id,
+          cover_image: item.cover_image,
+          content: item.content,
+        });
+
+        dbOperations.crawlItem.markImported(crawlItemId, article.id);
+        importedArticles.push({ article_id: article.id, external_id: externalId });
+        stats.imported++;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        dbOperations.crawlItem.markFailed(crawlItemId, message);
+        stats.failed++;
+      }
+    }
+
+    dbOperations.crawlJob.finish(job.id, {
+      discoveredCount: stats.discovered,
+      importedCount: stats.imported,
+      skippedCount: stats.skipped,
+      failedCount: stats.failed,
+      status: 'completed',
+    });
+
+    const finishedJob = dbOperations.crawlJob.findById(job.id);
+    Logger.info('TmtpostIngest', 'POST', '采集导入完成', {
+      jobId: job.id,
+      ...stats,
+    });
+
+    return NextResponse.json(
+      successResponse({
+        job: finishedJob,
+        stats,
+        imported_articles: importedArticles,
+      }, 'TMTPost import completed')
+    );
+  } catch (error) {
+    Logger.error('TmtpostIngest', 'POST', '采集导入异常', { error });
+
+    if (jobId !== null) {
+      dbOperations.crawlJob.finish(jobId, {
+        discoveredCount: stats.discovered,
+        importedCount: stats.imported,
+        skippedCount: stats.skipped,
+        failedCount: stats.failed + 1,
+        status: 'failed',
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
+  }
+}
