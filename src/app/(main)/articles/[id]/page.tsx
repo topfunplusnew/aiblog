@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { dbOperations } from '@/lib/db';
 
 interface Article {
 	id: number;
@@ -6,25 +7,40 @@ interface Article {
 	source: string | null;
 	content: string;
 	category_id: number | null;
-	category_name: string | null;
+	category_name?: string | null;
 	cover_image: string | null;
 	created_at: string;
 }
 
 async function fetchArticle(id: string) {
-	const res = await fetch(`http://localhost:3000/api/articles/${id}`);
-	const data = await res.json();
-	return data.data;
+	const articleId = parseInt(id);
+	if (Number.isNaN(articleId)) {
+		return null;
+	}
+
+	const article = dbOperations.article.findById(articleId);
+	if (!article) {
+		return null;
+	}
+
+	const category = article.category_id
+		? dbOperations.category.findById(article.category_id)
+		: null;
+
+	return {
+		...article,
+		category_name: category?.name || null,
+	};
 }
 
 async function fetchRelatedArticles(categoryId: number, excludeId: number) {
-	const res = await fetch(
-		`http://localhost:3000/api/articles?status=approved&category_id=${categoryId}`,
-	);
-	const data = await res.json();
-	const articles = data.data.data || [];
+	const articles = dbOperations.article.getWithCategory({
+		status: 'approved',
+		categoryId,
+	});
+
 	return articles
-		.filter((article: Article) => article.id !== excludeId)
+		.filter((article) => article.id !== excludeId)
 		.slice(0, 3);
 }
 
@@ -165,7 +181,7 @@ export default async function ArticlePage({
 						More{article.category_name ? ` ${article.category_name}` : ''} Articles
 					</h2>
 					<div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-						{relatedArticles.map((related: Article) => (
+						{relatedArticles.map((related) => (
 							<Link
 								key={related.id}
 								href={`/articles/${related.id}`}

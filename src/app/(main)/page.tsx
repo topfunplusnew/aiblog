@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { dbOperations } from '@/lib/db';
 
 const PAGE_SIZE = 9; // 每页文章数，3×3 网格
 
@@ -24,17 +25,24 @@ async function fetchArticles(params: {
   q?: string;
   page: number;
 }) {
-  const qs = new URLSearchParams({ status: 'approved', limit: String(PAGE_SIZE), page: String(params.page) });
-  if (params.categoryId) qs.set('category_id', params.categoryId);
-  if (params.q) qs.set('q', params.q);
-
-  const res = await fetch(`http://localhost:3000/api/articles?${qs.toString()}`, {
-    cache: 'no-store',
+  const articles = dbOperations.article.getWithCategory({
+    status: 'approved',
+    categoryId: params.categoryId ? parseInt(params.categoryId) : undefined,
+    searchQuery: params.q,
   });
-  const data = await res.json();
+
+  const total = articles.length;
+  const start = (params.page - 1) * PAGE_SIZE;
+  const paginatedArticles = articles.slice(start, start + PAGE_SIZE);
+
   return {
-    articles: (data.data?.data ?? []) as Article[],
-    pagination: data.data?.pagination ?? { total: 0, page: 1, limit: PAGE_SIZE, total_pages: 1 },
+    articles: paginatedArticles as Article[],
+    pagination: {
+      total,
+      page: params.page,
+      limit: PAGE_SIZE,
+      total_pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+    },
   };
 }
 

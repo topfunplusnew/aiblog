@@ -3,11 +3,13 @@ import bcrypt from 'bcryptjs';
 import {
   ensureDatabaseDirectory,
   initializeDatabase,
+  prepareDatabaseForOpen,
   resolveDbPath,
 } from './db-bootstrap';
 
 const dbPath = resolveDbPath();
 ensureDatabaseDirectory(dbPath);
+prepareDatabaseForOpen(dbPath);
 
 const db = new Database(dbPath);
 initializeDatabase(db);

@@ -107,7 +107,7 @@ export default function LoginPage() {
           <div className="flex justify-center">
             <img
               className="h-16"
-              src="/logo/星尚logo 20210914-06.png"
+              src="/logo/xingshang-logo.png"
               alt="Logo"
             />
           </div>

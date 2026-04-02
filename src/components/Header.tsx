@@ -88,7 +88,7 @@ export default function Header() {
         <div className="max-w-6xl mx-auto px-4 flex justify-between items-center gap-4">
           {/* Logo */}
           <Link href="/" className="flex items-center flex-shrink-0">
-            <img src="/logo/星尚logo 20210914-06.png" alt="Logo" className="h-10" />
+            <img src="/logo/xingshang-logo.png" alt="Logo" className="h-10" />
           </Link>
 
           {/* 右侧：搜索 + 管理员操作 */}
