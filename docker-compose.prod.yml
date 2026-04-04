@@ -33,6 +33,7 @@ services:
       MAX_PAGES: ${CRAWLER_MAX_PAGES:-}
       LIMIT: ${CRAWLER_LIMIT:-}
       BOT_TOKEN: ${CRAWLER_BOT_TOKEN:-}
+      IMPORT_TIMEOUT: ${CRAWLER_IMPORT_TIMEOUT:-}
       LOG_FILE: ${CRAWLER_LOG_FILE:-}
       TZ: ${CRAWLER_TZ:-${TZ:-UTC}}
     depends_on:

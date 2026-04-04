@@ -23,7 +23,8 @@ USER_AGENT = (
 )
 SOURCE_LABEL = "极客公园"
 DEFAULT_HTTP_TIMEOUT = 20
-DEFAULT_IMPORT_TIMEOUT = 180
+DEFAULT_IMPORT_TIMEOUT = 600
+SOURCE_NAME = "geekpark"
 OG_IMAGE_PATTERN = re.compile(
     r'<meta[^>]+(?:name|property)="og:image"[^>]+content="(?P<url>[^"]+)"',
     re.IGNORECASE,
@@ -118,7 +119,7 @@ def collect_search_posts(
     query: str,
     page_start: int,
     max_pages: int,
-    limit: int,
+    limit: int | None,
     timeout: int = DEFAULT_HTTP_TIMEOUT,
 ) -> list[dict[str, Any]]:
     collected: list[dict[str, Any]] = []
@@ -136,7 +137,7 @@ def collect_search_posts(
                 continue
             seen_ids.add(post_id)
             collected.append(post)
-            if len(collected) >= limit:
+            if limit is not None and len(collected) >= limit:
                 return collected
 
         meta = payload.get("meta") or {}
@@ -208,6 +209,60 @@ def build_import_item(search_post: dict[str, Any], detail_result: dict[str, Any]
     }
 
 
+def lookup_existing_external_ids(
+    opener,
+    import_url: str,
+    bot_token: str,
+    external_ids: list[str],
+    timeout: int,
+) -> set[str]:
+    if not external_ids:
+        return set()
+
+    response = request_json(
+        opener,
+        import_url,
+        params={"external_ids": ",".join(external_ids)},
+        extra_headers={
+            "Authorization": f"Bearer {bot_token}",
+            "Accept": "application/json",
+        },
+        timeout=timeout,
+    )
+    payload = response.get("data") or {}
+    return {str(item) for item in (payload.get("existing_external_ids") or [])}
+
+
+def build_summary_output(
+    args: argparse.Namespace,
+    posts: list[dict[str, Any]],
+    candidate_posts: list[dict[str, Any]],
+    detail_results: list[dict[str, Any]],
+    existing_external_ids: set[str],
+    import_result: dict[str, Any] | None,
+) -> dict[str, Any]:
+    output: dict[str, Any] = {
+        "query": args.query,
+        "page_start": args.page_start,
+        "max_pages": args.max_pages,
+        "detail_count": args.detail_count,
+        "matched_post_count": len(posts),
+        "existing_post_count": len(existing_external_ids),
+        "candidate_post_count": len(candidate_posts),
+        "requested_ids": [str(result["post_id"]) for result in detail_results],
+    }
+    if import_result is not None:
+        payload = import_result.get("data") or {}
+        output["import_result"] = {
+            "success": import_result.get("success"),
+            "message": import_result.get("message"),
+            "job_id": ((payload.get("job") or {}).get("id")),
+            "stats": payload.get("stats"),
+            "imported_article_count": len(payload.get("imported_articles") or []),
+        }
+    return output
+
+
 def import_to_project(
     opener,
     import_url: str,
@@ -263,6 +318,11 @@ def parse_args() -> argparse.Namespace:
         "--bot-token",
         help="Bot token used when posting to the Next.js ingest endpoint",
     )
+    parser.add_argument(
+        "--full-output",
+        action="store_true",
+        help="Print full detail payloads instead of the default compact summary",
+    )
     return parser.parse_args()
 
 
@@ -282,13 +342,17 @@ def main() -> int:
         print("search fetch failed: --http-timeout and --import-timeout must be greater than 0", file=sys.stderr)
         return 2
 
+    search_limit = args.limit
+    if args.import_url:
+        search_limit = None
+
     try:
         posts = collect_search_posts(
             opener=opener,
             query=args.query,
             page_start=args.page_start,
             max_pages=args.max_pages,
-            limit=max(args.limit, args.detail_count),
+            limit=search_limit,
             timeout=args.http_timeout,
         )
     except Exception as exc:
@@ -299,8 +363,31 @@ def main() -> int:
         print("search fetch failed: no valid posts found", file=sys.stderr)
         return 4
 
+    existing_external_ids: set[str] = set()
+    candidate_posts = posts
+
+    if args.import_url:
+        if not args.bot_token:
+            print("import failed: --bot-token is required when --import-url is provided", file=sys.stderr)
+            return 6
+        try:
+            existing_external_ids = lookup_existing_external_ids(
+                opener=opener,
+                import_url=args.import_url,
+                bot_token=args.bot_token,
+                external_ids=[str(post["id"]) for post in posts],
+                timeout=args.import_timeout,
+            )
+        except Exception as exc:
+            print(f"existing id lookup failed: {exc}", file=sys.stderr)
+            return 7
+        candidate_posts = [
+            post for post in posts
+            if str(post["id"]) not in existing_external_ids
+        ]
+
     detail_results: list[dict[str, Any]] = []
-    for post in posts[: args.detail_count]:
+    for post in candidate_posts[: args.detail_count]:
         try:
             detail = fetch_post_detail(opener, int(post["id"]), timeout=args.http_timeout)
         except Exception as exc:
@@ -316,50 +403,50 @@ def main() -> int:
             }
         )
 
-    output: dict[str, Any] = {
-        "query": args.query,
-        "page_start": args.page_start,
-        "max_pages": args.max_pages,
-        "detail_count": args.detail_count,
-        "matched_post_count": len(posts),
-        "requested_ids": [str(post["id"]) for post in posts[: args.detail_count]],
-        "details": detail_results,
-    }
+    import_result: dict[str, Any] | None = None
 
     if args.import_url:
-        if not args.bot_token:
-            print("import failed: --bot-token is required when --import-url is provided", file=sys.stderr)
-            return 6
-
         items = [build_import_item(result["search_post"], {
             "post": result["detail_post"],
             "detail_url": result["detail_url"],
         }) for result in detail_results]
-        try:
-            output["import_result"] = import_to_project(
-                opener=opener,
-                import_url=args.import_url,
-                bot_token=args.bot_token,
-                query=args.query,
-                requested_count=args.detail_count,
-                items=items,
-                timeout=args.import_timeout,
-            )
-        except TimeoutError:
-            print(
-                f"import failed: timed out after {args.import_timeout}s; increase --import-timeout if translation/import is slow",
-                file=sys.stderr,
-            )
-            return 7
-        except socket.timeout:
-            print(
-                f"import failed: timed out after {args.import_timeout}s; increase --import-timeout if translation/import is slow",
-                file=sys.stderr,
-            )
-            return 7
-        except Exception as exc:
-            print(f"import failed: {exc}", file=sys.stderr)
-            return 7
+        if items:
+            try:
+                import_result = import_to_project(
+                    opener=opener,
+                    import_url=args.import_url,
+                    bot_token=args.bot_token,
+                    query=args.query,
+                    requested_count=len(items),
+                    items=items,
+                    timeout=args.import_timeout,
+                )
+            except TimeoutError:
+                print(
+                    f"import failed: timed out after {args.import_timeout}s; increase --import-timeout if translation/import is slow",
+                    file=sys.stderr,
+                )
+                return 8
+            except socket.timeout:
+                print(
+                    f"import failed: timed out after {args.import_timeout}s; increase --import-timeout if translation/import is slow",
+                    file=sys.stderr,
+                )
+                return 8
+            except Exception as exc:
+                print(f"import failed: {exc}", file=sys.stderr)
+                return 8
+
+    output = build_summary_output(
+        args=args,
+        posts=posts,
+        candidate_posts=candidate_posts,
+        detail_results=detail_results,
+        existing_external_ids=existing_external_ids,
+        import_result=import_result,
+    )
+    if args.full_output:
+        output["details"] = detail_results
 
     print(json.dumps(output, ensure_ascii=False, indent=2))
     return 0

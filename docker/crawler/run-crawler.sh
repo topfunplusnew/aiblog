@@ -22,6 +22,7 @@ python3 /app/spider/tmtpost_search_ids.py \
   --max-pages "${MAX_PAGES}" \
   --detail-count "${DETAIL_COUNT}" \
   --import-url "${IMPORT_URL}" \
+  --import-timeout "${IMPORT_TIMEOUT}" \
   --bot-token "${BOT_TOKEN}"
 
 echo "[$(date -Iseconds)] Crawler run completed"

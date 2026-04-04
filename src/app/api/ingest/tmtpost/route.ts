@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { adminMiddleware, adminOrBotMiddleware } from '@/lib/auth';
+import { adminOrBotMiddleware } from '@/lib/auth';
 import { dbOperations } from '@/lib/db';
 import { invalidParamsResponse, successResponse } from '@/lib/response';
 import Logger from '@/lib/logger';
@@ -23,17 +23,50 @@ function normalizeExternalId(value: string): string {
   return value.trim().replace(/\.html$/i, '');
 }
 
+function parseExternalIds(searchParams: URLSearchParams): string[] {
+  const raw = searchParams.get('external_ids') || '';
+  if (!raw.trim()) {
+    return [];
+  }
+
+  return Array.from(
+    new Set(
+      raw
+        .split(',')
+        .map((item) => normalizeExternalId(item))
+        .filter(Boolean)
+    )
+  ).slice(0, 200);
+}
+
 function toJsonString(value: unknown): string {
   return JSON.stringify(value ?? {}, null, 0);
 }
 
 export async function GET(req: NextRequest) {
-  const authResult = await adminMiddleware(req);
+  const authResult = await adminOrBotMiddleware(req);
   if (authResult instanceof NextResponse) {
     return authResult;
   }
 
   const { searchParams } = new URL(req.url);
+  const externalIds = parseExternalIds(searchParams);
+  if (externalIds.length > 0) {
+    const existingExternalIds = externalIds.filter((externalId) =>
+      dbOperations.article.findBySourceExternal(SOURCE_NAME, externalId) ||
+      dbOperations.crawlItem.findBySourceAndExternalId(SOURCE_NAME, externalId)
+    );
+
+    return NextResponse.json(successResponse({
+      source_name: SOURCE_NAME,
+      existing_external_ids: existingExternalIds,
+    }));
+  }
+
+  if (authResult.role !== 'admin') {
+    return NextResponse.json(invalidParamsResponse('external_ids is required for bot access'), { status: 400 });
+  }
+
   const limit = Math.max(1, Math.min(100, parseInt(searchParams.get('limit') || '20', 10)));
   const jobs = dbOperations.crawlJob.getRecentBySource(SOURCE_NAME, limit);
   return NextResponse.json(successResponse(jobs));
