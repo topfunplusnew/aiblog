@@ -73,6 +73,8 @@ cp .env.production.example .env.production
 ./startup.sh
 ```
 
+首次使用 Docker 前，建议在 `.env.production` 中填入固定的 `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`。这样在本地重新构建镜像后，旧标签页不容易触发 Next.js 的 `Failed to find Server Action` 报错。
+
 如需同时启动定时爬虫：
 
 ```bash

@@ -5,6 +5,7 @@ services:
       dockerfile: Dockerfile
       args:
         APT_MIRROR: ${APT_MIRROR:-mirrors.aliyun.com}
+        NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${NEXT_SERVER_ACTIONS_ENCRYPTION_KEY:-}
     image: ai-blog:local
     container_name: ai-blog
     restart: unless-stopped
@@ -29,16 +30,17 @@ services:
     env_file:
       - .env.production
     environment:
-      IMPORT_URL: ${IMPORT_URL:-}
-      CRON_SCHEDULE: ${CRON_SCHEDULE:-}
-      QUERY: ${QUERY:-}
-      SUBTYPE: ${SUBTYPE:-}
-      BASIS: ${BASIS:-}
-      DETAIL_COUNT: ${DETAIL_COUNT:-}
-      MAX_PAGES: ${MAX_PAGES:-}
-      LIMIT: ${LIMIT:-}
-      BOT_TOKEN: ${BOT_TOKEN:-}
-      LOG_FILE: ${LOG_FILE:-}
+      IMPORT_URL: ${CRAWLER_IMPORT_URL:-}
+      CRON_SCHEDULE: ${CRAWLER_CRON_SCHEDULE:-}
+      QUERY: ${CRAWLER_QUERY:-}
+      SUBTYPE: ${CRAWLER_SUBTYPE:-}
+      BASIS: ${CRAWLER_BASIS:-}
+      DETAIL_COUNT: ${CRAWLER_DETAIL_COUNT:-}
+      MAX_PAGES: ${CRAWLER_MAX_PAGES:-}
+      LIMIT: ${CRAWLER_LIMIT:-}
+      BOT_TOKEN: ${CRAWLER_BOT_TOKEN:-}
+      LOG_FILE: ${CRAWLER_LOG_FILE:-}
+      TZ: ${CRAWLER_TZ:-${TZ:-UTC}}
     depends_on:
       - app
 
@@ -57,15 +59,16 @@ services:
     env_file:
       - .env.production
     environment:
-      IMPORT_URL: ${GEEKPARK_IMPORT_URL:-}
-      CRON_SCHEDULE: ${GEEKPARK_CRON_SCHEDULE:-}
-      QUERY: ${GEEKPARK_QUERY:-}
-      PAGE_START: ${GEEKPARK_PAGE_START:-}
-      DETAIL_COUNT: ${GEEKPARK_DETAIL_COUNT:-}
-      MAX_PAGES: ${GEEKPARK_MAX_PAGES:-}
-      LIMIT: ${GEEKPARK_LIMIT:-}
-      BOT_TOKEN: ${GEEKPARK_BOT_TOKEN:-}
-      IMPORT_TIMEOUT: ${GEEKPARK_IMPORT_TIMEOUT:-}
-      LOG_FILE: ${GEEKPARK_LOG_FILE:-}
+      IMPORT_URL: ${GEEKPARK_CRAWLER_IMPORT_URL:-}
+      CRON_SCHEDULE: ${GEEKPARK_CRAWLER_CRON_SCHEDULE:-}
+      QUERY: ${GEEKPARK_CRAWLER_QUERY:-}
+      PAGE_START: ${GEEKPARK_CRAWLER_PAGE_START:-}
+      DETAIL_COUNT: ${GEEKPARK_CRAWLER_DETAIL_COUNT:-}
+      MAX_PAGES: ${GEEKPARK_CRAWLER_MAX_PAGES:-}
+      LIMIT: ${GEEKPARK_CRAWLER_LIMIT:-}
+      BOT_TOKEN: ${GEEKPARK_CRAWLER_BOT_TOKEN:-}
+      IMPORT_TIMEOUT: ${GEEKPARK_CRAWLER_IMPORT_TIMEOUT:-}
+      LOG_FILE: ${GEEKPARK_CRAWLER_LOG_FILE:-}
+      TZ: ${GEEKPARK_CRAWLER_TZ:-${TZ:-UTC}}
     depends_on:
       - app

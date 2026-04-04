@@ -13,7 +13,7 @@ ENV PYTHONUNBUFFERED=1
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
   sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources \
   && apt-get update \
-  && apt-get install -y --no-install-recommends cron ca-certificates curl \
+  && apt-get install -y --no-install-recommends cron ca-certificates curl tzdata \
   && rm -rf /var/lib/apt/lists/*
 
 COPY spider ./spider
