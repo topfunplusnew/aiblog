@@ -5,14 +5,23 @@ import {
   initializeDatabase,
   prepareDatabaseForOpen,
   resolveDbPath,
+  withDatabaseInitializationLock,
 } from './db-bootstrap';
 
+const SQLITE_BUSY_TIMEOUT_MS = Number.parseInt(process.env.SQLITE_BUSY_TIMEOUT_MS || '10000', 10);
 const dbPath = resolveDbPath();
 ensureDatabaseDirectory(dbPath);
 prepareDatabaseForOpen(dbPath);
 
-const db = new Database(dbPath);
-initializeDatabase(db);
+const db = new Database(dbPath, {
+  timeout: Number.isFinite(SQLITE_BUSY_TIMEOUT_MS) && SQLITE_BUSY_TIMEOUT_MS > 0
+    ? SQLITE_BUSY_TIMEOUT_MS
+    : 10000,
+});
+db.pragma(`busy_timeout = ${Number.isFinite(SQLITE_BUSY_TIMEOUT_MS) && SQLITE_BUSY_TIMEOUT_MS > 0 ? SQLITE_BUSY_TIMEOUT_MS : 10000}`);
+withDatabaseInitializationLock(dbPath, () => {
+  initializeDatabase(db);
+});
 
 // =============================================
 // 数据结构定义

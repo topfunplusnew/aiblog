@@ -29,15 +29,15 @@ services:
     env_file:
       - .env.production
     environment:
-      IMPORT_URL: ${CRAWLER_IMPORT_URL:-http://app:3000/api/ingest/tmtpost}
-      CRON_SCHEDULE: ${CRAWLER_CRON_SCHEDULE:-0 * * * *}
-      QUERY: ${CRAWLER_QUERY:-ai}
-      SUBTYPE: ${CRAWLER_SUBTYPE:-news}
-      BASIS: ${CRAWLER_BASIS:-time}
-      DETAIL_COUNT: ${CRAWLER_DETAIL_COUNT:-5}
-      MAX_PAGES: ${CRAWLER_MAX_PAGES:-10}
-      LIMIT: ${CRAWLER_LIMIT:-10}
-      BOT_TOKEN: ${CRAWLER_BOT_TOKEN:-}
-      LOG_FILE: ${CRAWLER_LOG_FILE:-/var/log/crawler/cron.log}
+      IMPORT_URL: ${IMPORT_URL:-}
+      CRON_SCHEDULE: ${CRON_SCHEDULE:-}
+      QUERY: ${QUERY:-}
+      SUBTYPE: ${SUBTYPE:-}
+      BASIS: ${BASIS:-}
+      DETAIL_COUNT: ${DETAIL_COUNT:-}
+      MAX_PAGES: ${MAX_PAGES:-}
+      LIMIT: ${LIMIT:-}
+      BOT_TOKEN: ${BOT_TOKEN:-}
+      LOG_FILE: ${LOG_FILE:-}
     depends_on:
       - app
