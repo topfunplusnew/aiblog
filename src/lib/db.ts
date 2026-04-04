@@ -63,6 +63,8 @@ export interface Article {
   category_id: number | null;
   /** 文章标题（可为空） */
   title: string | null;
+  /** 文章英文标题 */
+  title_en: string | null;
   /** 文章来源（如：新浪科技、36氪等），页面展示时作为主要标识 */
   source: string | null;
   /** 外部来源平台标识，如 tmtpost */
@@ -77,6 +79,8 @@ export interface Article {
   cover_image: string | null;
   /** 文章正文内容（支持HTML格式） */
   content: string;
+  /** 文章英文正文内容（支持HTML格式） */
+  content_en: string | null;
   /** 审核状态：pending=待审核 / approved=已发布 / rejected=已拒绝 */
   status: 'pending' | 'approved' | 'rejected';
   /** 文章创建时间 */
@@ -273,6 +277,7 @@ export const dbOperations = {
     /** 创建文章（Bot脚本调用，content 必填，其余可选） */
     create: (data: {
       title?: string;
+      title_en?: string | null;
       source?: string;
       source_platform?: string;
       source_url?: string;
@@ -280,29 +285,34 @@ export const dbOperations = {
       import_job_id?: number;
       cover_image?: string;
       content: string;
+      content_en?: string | null;
     }): Article => {
       const stmt = db.prepare(`
         INSERT INTO articles (
           title,
+          title_en,
           source,
           source_platform,
           source_url,
           external_id,
           import_job_id,
           cover_image,
-          content
+          content,
+          content_en
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const result = stmt.run(
         data.title || null,
+        data.title_en || null,
         data.source || null,
         data.source_platform || null,
         data.source_url || null,
         data.external_id || null,
         data.import_job_id || null,
         data.cover_image || null,
-        data.content
+        data.content,
+        data.content_en || null,
       );
       return dbOperations.article.findById(result.lastInsertRowid as number)!;
     },
@@ -310,6 +320,7 @@ export const dbOperations = {
     /** 更新文章内容 */
     update: (id: number, data: {
       title?: string;
+      title_en?: string | null;
       source?: string;
       source_platform?: string;
       source_url?: string;
@@ -317,12 +328,14 @@ export const dbOperations = {
       import_job_id?: number;
       cover_image?: string;
       content?: string;
+      content_en?: string | null;
       category_id?: number;
     }): boolean => {
       const fields: string[] = [];
       const params: any[] = [];
 
       if (data.title !== undefined) { fields.push('title = ?'); params.push(data.title); }
+      if (data.title_en !== undefined) { fields.push('title_en = ?'); params.push(data.title_en); }
       if (data.source !== undefined) { fields.push('source = ?'); params.push(data.source); }
       if (data.source_platform !== undefined) { fields.push('source_platform = ?'); params.push(data.source_platform); }
       if (data.source_url !== undefined) { fields.push('source_url = ?'); params.push(data.source_url); }
@@ -330,6 +343,7 @@ export const dbOperations = {
       if (data.import_job_id !== undefined) { fields.push('import_job_id = ?'); params.push(data.import_job_id); }
       if (data.cover_image !== undefined) { fields.push('cover_image = ?'); params.push(data.cover_image); }
       if (data.content !== undefined) { fields.push('content = ?'); params.push(data.content); }
+      if (data.content_en !== undefined) { fields.push('content_en = ?'); params.push(data.content_en); }
       if (data.category_id !== undefined) { fields.push('category_id = ?'); params.push(data.category_id); }
 
       if (fields.length === 0) return false;

@@ -151,6 +151,18 @@ Content-Type: application/json
 }
 ```
 
+如果配置了有道翻译，服务端会在写入数据库前将 `title` 和 `content` 自动翻译成英文后保存到 `articles.title_en`、`articles.content_en`；如果没有配置有道应用凭据，则会直接按原文入库，不执行翻译。
+
+配置所需环境变量：
+
+```bash
+YOUDAO_TRANSLATE_APP_KEY=your-youdao-app-key
+YOUDAO_TRANSLATE_APP_SECRET=your-youdao-app-secret
+YOUDAO_TRANSLATE_API_URL=https://openapi.youdao.com/api
+YOUDAO_TRANSLATE_FROM=auto
+YOUDAO_TRANSLATE_TO=en
+```
+
 ### 采集导入 API
 
 TMTPost 爬虫通过专用导入接口进入系统：

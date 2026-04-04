@@ -3,6 +3,7 @@ import { adminOrBotMiddleware } from '@/lib/auth';
 import { dbOperations } from '@/lib/db';
 import { successResponse, notFoundResponse } from '@/lib/response';
 import Logger from '@/lib/logger';
+import { TranslationRequestError, translateArticleToEnglish } from '@/lib/translate';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,6 +41,7 @@ export async function GET(req: Request, context: RouteContext) {
 
 /** 更新文章（仅 Bot 脚本或管理员可调用）
  *  可更新字段：title（标题）、source（来源）、content（正文）、cover_image（封面图）
+ *  如果标题或正文变更，会自动重新生成英文标题和英文正文
  *  注意：分类通过审核接口设置，此处不支持修改 category_id
  */
 export async function PUT(req: NextRequest, context: RouteContext) {
@@ -61,10 +63,20 @@ export async function PUT(req: NextRequest, context: RouteContext) {
       return NextResponse.json(notFoundResponse('Article'));
     }
 
+    const shouldRetranslate = title !== undefined || content !== undefined;
+    const translations = shouldRetranslate
+      ? await translateArticleToEnglish({
+          title: title ?? article.title,
+          content: content ?? article.content,
+        })
+      : null;
+
     const updated = dbOperations.article.update(parseInt(id), {
       title,
+      title_en: translations?.title_en,
       source,
       content,
+      content_en: translations?.content_en,
       cover_image,
     });
 
@@ -76,6 +88,10 @@ export async function PUT(req: NextRequest, context: RouteContext) {
     Logger.info('Article', 'PUT', '更新成功', { articleId: id });
     return NextResponse.json(successResponse(updatedArticle, '文章更新成功'));
   } catch (error) {
+    if (error instanceof TranslationRequestError) {
+      Logger.error('Article', 'PUT', '翻译异常', error);
+      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    }
     Logger.error('Article', 'PUT', '更新异常', { error });
     return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
   }

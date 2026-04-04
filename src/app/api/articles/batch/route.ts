@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { adminOrBotMiddleware } from '@/lib/auth';
 import { dbOperations } from '@/lib/db';
 import { successResponse, invalidParamsResponse } from '@/lib/response';
+import Logger from '@/lib/logger';
+import { translateArticleToEnglish } from '@/lib/translate';
 
 /** 批量创建文章（仅 Bot 脚本或管理员可调用）
  *  请求体：{ articles: Array<{ title?, source?, content, cover_image? }> }
@@ -37,16 +39,23 @@ export async function POST(req: NextRequest) {
           continue;
         }
 
+        const translations = await translateArticleToEnglish({
+          title: articleData.title,
+          content: articleData.content,
+        });
         const article = dbOperations.article.create({
           title: articleData.title,
+          title_en: translations.title_en,
           source: articleData.source,
           cover_image: articleData.cover_image,
           content: articleData.content,
+          content_en: translations.content_en,
         });
 
         results.success++;
         results.article_ids.push(article.id);
       } catch (error) {
+        Logger.error('ArticleBatch', 'POST', '批量创建单篇文章异常', error);
         results.failed++;
       }
     }

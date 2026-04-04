@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { adminOrBotMiddleware } from '@/lib/auth';
 import { dbOperations } from '@/lib/db';
 import { successResponse, invalidParamsResponse } from '@/lib/response';
+import Logger from '@/lib/logger';
+import { TranslationRequestError, translateArticleToEnglish } from '@/lib/translate';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,9 +66,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(invalidParamsResponse('content is required'));
     }
 
-    const article = dbOperations.article.create({ title, source, content, cover_image });
+    const translations = await translateArticleToEnglish({ title, content });
+    const article = dbOperations.article.create({
+      title,
+      title_en: translations.title_en,
+      source,
+      content,
+      content_en: translations.content_en,
+      cover_image,
+    });
     return NextResponse.json(successResponse(article, 'Article created'));
   } catch (error) {
+    Logger.error('Article', 'POST', '创建文章异常', error);
+    if (error instanceof TranslationRequestError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    }
     return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
   }
 }

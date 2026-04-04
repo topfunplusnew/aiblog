@@ -40,9 +40,11 @@ const schemaSql = `
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     category_id INTEGER,
     title       TEXT,
+    title_en    TEXT,
     source      TEXT,
     cover_image TEXT,
     content     TEXT NOT NULL,
+    content_en  TEXT,
     status      TEXT NOT NULL DEFAULT 'pending',
     created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at  DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -115,11 +117,13 @@ function ensureColumn(
 }
 
 function applyRuntimeMigrations(db: Database.Database): void {
+  ensureColumn(db, "articles", "title_en", "TEXT");
   ensureColumn(db, "articles", "source", "TEXT");
   ensureColumn(db, "articles", "source_platform", "TEXT");
   ensureColumn(db, "articles", "source_url", "TEXT");
   ensureColumn(db, "articles", "external_id", "TEXT");
   ensureColumn(db, "articles", "import_job_id", "INTEGER");
+  ensureColumn(db, "articles", "content_en", "TEXT");
   ensureColumn(db, "audit_logs", "category_id", "INTEGER");
 
   db.exec(`

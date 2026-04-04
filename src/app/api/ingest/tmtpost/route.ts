@@ -3,6 +3,7 @@ import { adminMiddleware, adminOrBotMiddleware } from '@/lib/auth';
 import { dbOperations } from '@/lib/db';
 import { invalidParamsResponse, successResponse } from '@/lib/response';
 import Logger from '@/lib/logger';
+import { translateArticleToEnglish } from '@/lib/translate';
 
 export const dynamic = 'force-dynamic';
 
@@ -116,8 +117,13 @@ export async function POST(req: NextRequest) {
       }
 
       try {
+        const translations = await translateArticleToEnglish({
+          title: item.title,
+          content: item.content,
+        });
         const article = dbOperations.article.create({
           title: item.title,
+          title_en: translations.title_en,
           source: item.source_label || '钛媒体',
           source_platform: SOURCE_NAME,
           source_url: item.source_url,
@@ -125,6 +131,7 @@ export async function POST(req: NextRequest) {
           import_job_id: job.id,
           cover_image: item.cover_image,
           content: item.content,
+          content_en: translations.content_en,
         });
 
         dbOperations.crawlItem.markImported(crawlItemId, article.id);
