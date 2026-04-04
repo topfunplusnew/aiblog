@@ -77,12 +77,24 @@ export async function POST(req: NextRequest) {
     for (const item of items) {
       const externalId = typeof item.external_id === 'string' ? normalizeExternalId(item.external_id) : '';
       if (!externalId || !item.content?.trim()) {
+        Logger.warn('TmtpostIngest', 'POST', '采集项缺少必要字段，已跳过', {
+          jobId: job.id,
+          externalId,
+          hasContent: Boolean(item.content?.trim()),
+          title: item.title || null,
+        });
         stats.failed++;
         continue;
       }
 
       const existingArticle = dbOperations.article.findBySourceExternal(SOURCE_NAME, externalId);
       if (existingArticle) {
+        Logger.info('TmtpostIngest', 'POST', '采集项已存在文章，跳过导入与翻译', {
+          jobId: job.id,
+          externalId,
+          articleId: existingArticle.id,
+          title: item.title || null,
+        });
         stats.skipped++;
         continue;
       }
@@ -92,6 +104,12 @@ export async function POST(req: NextRequest) {
 
       let crawlItemId: number;
       if (existingCrawlItem?.article_id) {
+        Logger.info('TmtpostIngest', 'POST', '采集项已关联文章，跳过导入与翻译', {
+          jobId: job.id,
+          externalId,
+          articleId: existingCrawlItem.article_id,
+          title: item.title || null,
+        });
         stats.skipped++;
         continue;
       }
@@ -117,6 +135,11 @@ export async function POST(req: NextRequest) {
       }
 
       try {
+        Logger.info('TmtpostIngest', 'POST', '开始翻译并导入采集项', {
+          jobId: job.id,
+          externalId,
+          title: item.title || null,
+        });
         const translations = await translateArticleToEnglish({
           title: item.title,
           content: item.content,
@@ -136,9 +159,21 @@ export async function POST(req: NextRequest) {
 
         dbOperations.crawlItem.markImported(crawlItemId, article.id);
         importedArticles.push({ article_id: article.id, external_id: externalId });
+        Logger.info('TmtpostIngest', 'POST', '采集项翻译并导入成功', {
+          jobId: job.id,
+          externalId,
+          articleId: article.id,
+          hasTitleTranslation: Boolean(translations.title_en),
+          hasContentTranslation: Boolean(translations.content_en),
+        });
         stats.imported++;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
+        Logger.error('TmtpostIngest', 'POST', '采集项翻译或导入失败', error, {
+          jobId: job.id,
+          externalId,
+          title: item.title || null,
+        });
         dbOperations.crawlItem.markFailed(crawlItemId, message);
         stats.failed++;
       }

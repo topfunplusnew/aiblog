@@ -4,6 +4,8 @@ import Logger from '@/lib/logger';
 const DEFAULT_TRANSLATE_API_URL = 'https://openapi.youdao.com/api';
 const DEFAULT_SOURCE_LANGUAGE = 'auto';
 const DEFAULT_TARGET_LANGUAGE = 'en';
+const DEFAULT_STARTUP_PROBE_TEXT = '应用启动翻译检测';
+const STARTUP_PROBE_ONCE_KEY = '__AI_BLOG_TRANSLATION_STARTUP_PROBE_DONE__';
 
 interface YoudaoTranslateResponse {
   errorCode?: string;
@@ -39,6 +41,10 @@ function getSourceLanguage(): string {
 
 function getTargetLanguage(): string {
   return process.env.YOUDAO_TRANSLATE_TO?.trim() || DEFAULT_TARGET_LANGUAGE;
+}
+
+function getStartupProbeText(): string {
+  return process.env.YOUDAO_TRANSLATE_STARTUP_PROBE_TEXT?.trim() || DEFAULT_STARTUP_PROBE_TEXT;
 }
 
 function summarizeText(text: string): { length: number; preview: string } {
@@ -204,4 +210,40 @@ export async function translateArticleToEnglish(article: {
     title_en: titleEn,
     content_en: contentEn,
   };
+}
+
+export async function runStartupTranslationProbe(): Promise<void> {
+  const globalState = globalThis as typeof globalThis & {
+    [STARTUP_PROBE_ONCE_KEY]?: boolean;
+  };
+
+  if (globalState[STARTUP_PROBE_ONCE_KEY]) {
+    return;
+  }
+  globalState[STARTUP_PROBE_ONCE_KEY] = true;
+
+  const probeText = getStartupProbeText();
+
+  if (!isTranslationEnabled()) {
+    Logger.info('Translate', 'runStartupTranslationProbe', 'Startup translation probe skipped because translation is disabled', {
+      probeText,
+    });
+    return;
+  }
+
+  Logger.info('Translate', 'runStartupTranslationProbe', 'Running startup translation probe', {
+    probeText,
+    from: getSourceLanguage(),
+    to: getTargetLanguage(),
+  });
+
+  try {
+    const translated = await requestYoudaoTranslation(probeText);
+    Logger.info('Translate', 'runStartupTranslationProbe', 'Startup translation probe succeeded', {
+      source: summarizeText(probeText),
+      translated: summarizeText(translated),
+    });
+  } catch (error) {
+    Logger.error('Translate', 'runStartupTranslationProbe', 'Startup translation probe failed', error);
+  }
 }
