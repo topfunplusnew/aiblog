@@ -67,7 +67,7 @@ Do not commit the real `.env.production`. Put the full env content into the GitH
 `docker-compose.yaml` is for local `docker compose up --build`.
 `docker-compose.prod.yml` is for server deployment.
 
-The crawler is optional and runs under the compose profile `crawler`. When enabled, it uses cron inside a separate container and posts scraped content to `http://app:3000/api/ingest/tmtpost`.
+The crawler is optional and runs under the compose profile `crawler`. When enabled, it runs one crawl immediately on container startup, then continues on cron inside a separate container and posts scraped content to `http://app:3000/api/ingest/tmtpost`.
 
 ## Required GitHub secrets
 

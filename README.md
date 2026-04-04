@@ -197,5 +197,5 @@ npm run dev
 - `docker-compose.yaml` 面向本地环境，会基于当前源码 `build` 出 `ai-blog:local`
 - `docker-compose.prod.yml` 面向服务器环境，`app` 使用 `${IMAGE_NAME}:${IMAGE_TAG}`，`crawler` 使用 `${CRAWLER_IMAGE_NAME}:${CRAWLER_IMAGE_TAG}`
 - `crawler` 服务是可选 profile，只有在 `ENABLE_CRAWLER=true` 时才会通过 `startup.sh` 启动
-- crawler 容器内部通过 cron 定时执行 `spider/tmtpost_search_ids.py`，并调用 `/api/ingest/tmtpost`
+- crawler 容器启动后会先立即执行一次 `spider/tmtpost_search_ids.py`，随后再按 cron 定时执行，并调用 `/api/ingest/tmtpost`
 - 应用启动时会自动创建 `data/blog.db`、建表并插入默认管理员账号；`scripts/init-db.js` 仍然用于“删除旧库并重建”的场景
