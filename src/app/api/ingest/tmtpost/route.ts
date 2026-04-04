@@ -140,21 +140,21 @@ export async function POST(req: NextRequest) {
           externalId,
           title: item.title || null,
         });
-        const translations = await translateArticleToEnglish({
+        const translatedArticle = await translateArticleToEnglish({
           title: item.title,
           content: item.content,
         });
         const article = dbOperations.article.create({
-          title: item.title,
-          title_en: translations.title_en,
+          title: translatedArticle.title || undefined,
+          title_en: null,
           source: item.source_label || '钛媒体',
           source_platform: SOURCE_NAME,
           source_url: item.source_url,
           external_id: externalId,
           import_job_id: job.id,
           cover_image: item.cover_image,
-          content: item.content,
-          content_en: translations.content_en,
+          content: translatedArticle.content,
+          content_en: null,
         });
 
         dbOperations.crawlItem.markImported(crawlItemId, article.id);
@@ -163,8 +163,7 @@ export async function POST(req: NextRequest) {
           jobId: job.id,
           externalId,
           articleId: article.id,
-          hasTitleTranslation: Boolean(translations.title_en),
-          hasContentTranslation: Boolean(translations.content_en),
+          translationApplied: translatedArticle.translationApplied,
         });
         stats.imported++;
       } catch (error) {

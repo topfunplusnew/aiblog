@@ -64,7 +64,7 @@ export async function PUT(req: NextRequest, context: RouteContext) {
     }
 
     const shouldRetranslate = title !== undefined || content !== undefined;
-    const translations = shouldRetranslate
+    const translatedArticle = shouldRetranslate
       ? await translateArticleToEnglish({
           title: title ?? article.title,
           content: content ?? article.content,
@@ -72,11 +72,11 @@ export async function PUT(req: NextRequest, context: RouteContext) {
       : null;
 
     const updated = dbOperations.article.update(parseInt(id), {
-      title,
-      title_en: translations?.title_en,
+      title: translatedArticle ? translatedArticle.title : title,
+      title_en: translatedArticle ? null : undefined,
       source,
-      content,
-      content_en: translations?.content_en,
+      content: translatedArticle ? translatedArticle.content : content,
+      content_en: translatedArticle ? null : undefined,
       cover_image,
     });
 

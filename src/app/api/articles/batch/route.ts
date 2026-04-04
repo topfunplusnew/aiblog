@@ -39,17 +39,17 @@ export async function POST(req: NextRequest) {
           continue;
         }
 
-        const translations = await translateArticleToEnglish({
+        const translatedArticle = await translateArticleToEnglish({
           title: articleData.title,
           content: articleData.content,
         });
         const article = dbOperations.article.create({
-          title: articleData.title,
-          title_en: translations.title_en,
+          title: translatedArticle.title || undefined,
+          title_en: null,
           source: articleData.source,
           cover_image: articleData.cover_image,
-          content: articleData.content,
-          content_en: translations.content_en,
+          content: translatedArticle.content,
+          content_en: null,
         });
 
         results.success++;

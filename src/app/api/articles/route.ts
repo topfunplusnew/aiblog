@@ -66,13 +66,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(invalidParamsResponse('content is required'));
     }
 
-    const translations = await translateArticleToEnglish({ title, content });
+    const translatedArticle = await translateArticleToEnglish({ title, content });
     const article = dbOperations.article.create({
-      title,
-      title_en: translations.title_en,
+      title: translatedArticle.title || undefined,
+      title_en: null,
       source,
-      content,
-      content_en: translations.content_en,
+      content: translatedArticle.content,
+      content_en: null,
       cover_image,
     });
     return NextResponse.json(successResponse(article, 'Article created'));

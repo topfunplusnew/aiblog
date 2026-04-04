@@ -6,6 +6,10 @@ const DEFAULT_SOURCE_LANGUAGE = 'auto';
 const DEFAULT_TARGET_LANGUAGE = 'en';
 const DEFAULT_STARTUP_PROBE_TEXT = '应用启动翻译检测';
 const STARTUP_PROBE_ONCE_KEY = '__AI_BLOG_TRANSLATION_STARTUP_PROBE_DONE__';
+const DEFAULT_RETRY_COUNT = 3;
+const DEFAULT_RETRY_BASE_DELAY_MS = 1200;
+const DEFAULT_REQUEST_INTERVAL_MS = 800;
+const TRANSLATION_QUEUE_KEY = '__AI_BLOG_TRANSLATION_QUEUE__';
 
 interface YoudaoTranslateResponse {
   errorCode?: string;
@@ -13,9 +17,12 @@ interface YoudaoTranslateResponse {
 }
 
 export class TranslationRequestError extends Error {
-  constructor(message: string) {
+  errorCode?: string;
+
+  constructor(message: string, errorCode?: string) {
     super(message);
     this.name = 'TranslationRequestError';
+    this.errorCode = errorCode;
   }
 }
 
@@ -47,6 +54,25 @@ function getStartupProbeText(): string {
   return process.env.YOUDAO_TRANSLATE_STARTUP_PROBE_TEXT?.trim() || DEFAULT_STARTUP_PROBE_TEXT;
 }
 
+function getRetryCount(): number {
+  const value = Number.parseInt(process.env.YOUDAO_TRANSLATE_RETRY_COUNT || '', 10);
+  return Number.isFinite(value) && value >= 0 ? value : DEFAULT_RETRY_COUNT;
+}
+
+function getRetryBaseDelayMs(): number {
+  const value = Number.parseInt(process.env.YOUDAO_TRANSLATE_RETRY_BASE_DELAY_MS || '', 10);
+  return Number.isFinite(value) && value > 0 ? value : DEFAULT_RETRY_BASE_DELAY_MS;
+}
+
+function getRequestIntervalMs(): number {
+  const value = Number.parseInt(process.env.YOUDAO_TRANSLATE_REQUEST_INTERVAL_MS || '', 10);
+  return Number.isFinite(value) && value >= 0 ? value : DEFAULT_REQUEST_INTERVAL_MS;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function summarizeText(text: string): { length: number; preview: string } {
   const normalized = text.replace(/\s+/g, ' ').trim();
   return {
@@ -74,7 +100,7 @@ function buildSign(text: string, salt: string, curtime: string): string {
   return crypto.createHash('sha256').update(signStr, 'utf8').digest('hex');
 }
 
-async function requestYoudaoTranslation(text: string): Promise<string> {
+async function executeYoudaoTranslation(text: string): Promise<string> {
   const normalizedText = text.trim();
   if (!normalizedText) {
     Logger.debug('Translate', 'requestYoudaoTranslation', 'Skip empty translation text');
@@ -119,22 +145,25 @@ async function requestYoudaoTranslation(text: string): Promise<string> {
   const payload = await response.json() as YoudaoTranslateResponse;
 
   if (!response.ok) {
-    Logger.error('Translate', 'requestYoudaoTranslation', 'Youdao request failed', {
+    Logger.error('Translate', 'requestYoudaoTranslation', 'Youdao request failed', null, {
       status: response.status,
       statusText: response.statusText,
       errorCode: payload.errorCode,
     });
-    throw new TranslationRequestError(`Youdao translation request failed with status ${response.status}`);
+    throw new TranslationRequestError(`Youdao translation request failed with status ${response.status}`, payload.errorCode);
   }
 
   if (payload.errorCode !== '0') {
-    Logger.error('Translate', 'requestYoudaoTranslation', 'Youdao returned an error', payload);
-    throw new TranslationRequestError(`Youdao translation failed with error code ${payload.errorCode || 'unknown'}`);
+    Logger.error('Translate', 'requestYoudaoTranslation', 'Youdao returned an error', null, payload);
+    throw new TranslationRequestError(
+      `Youdao translation failed with error code ${payload.errorCode || 'unknown'}`,
+      payload.errorCode,
+    );
   }
 
   const translatedText = payload.translation?.join('\n');
   if (!translatedText) {
-    Logger.error('Translate', 'requestYoudaoTranslation', 'Youdao returned an invalid payload', payload);
+    Logger.error('Translate', 'requestYoudaoTranslation', 'Youdao returned an invalid payload', null, payload);
     throw new TranslationRequestError('Youdao translation returned an invalid payload');
   }
 
@@ -146,6 +175,62 @@ async function requestYoudaoTranslation(text: string): Promise<string> {
   });
 
   return translatedText;
+}
+
+async function enqueueTranslationRequest<T>(task: () => Promise<T>): Promise<T> {
+  const globalState = globalThis as typeof globalThis & {
+    [TRANSLATION_QUEUE_KEY]?: Promise<void>;
+  };
+
+  const previous = globalState[TRANSLATION_QUEUE_KEY] || Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  globalState[TRANSLATION_QUEUE_KEY] = previous.then(() => current);
+
+  await previous;
+
+  try {
+    const result = await task();
+    const intervalMs = getRequestIntervalMs();
+    if (intervalMs > 0) {
+      await sleep(intervalMs);
+    }
+    return result;
+  } finally {
+    release();
+  }
+}
+
+async function requestYoudaoTranslation(text: string): Promise<string> {
+  const maxRetries = getRetryCount();
+  const baseDelayMs = getRetryBaseDelayMs();
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await enqueueTranslationRequest(() => executeYoudaoTranslation(text));
+    } catch (error) {
+      const isRetryable =
+        error instanceof TranslationRequestError &&
+        (error.errorCode === '411' || error.errorCode === '412');
+
+      if (!isRetryable || attempt === maxRetries) {
+        throw error;
+      }
+
+      const delayMs = baseDelayMs * (attempt + 1);
+      Logger.warn('Translate', 'requestYoudaoTranslation', 'Youdao rate limit reached, retrying translation', {
+        errorCode: error.errorCode,
+        attempt: attempt + 1,
+        nextDelayMs: delayMs,
+        text: summarizeText(text),
+      });
+      await sleep(delayMs);
+    }
+  }
+
+  throw new TranslationRequestError('Youdao translation retry loop exited unexpectedly');
 }
 
 async function translateHtmlContent(html: string): Promise<string> {
@@ -175,12 +260,17 @@ async function translateHtmlContent(html: string): Promise<string> {
 export async function translateArticleToEnglish(article: {
   title?: string | null;
   content: string;
-}): Promise<{ title_en: string | null; content_en: string | null }> {
+}): Promise<{
+  title: string | null;
+  content: string;
+  translationApplied: boolean;
+}> {
   if (!isTranslationEnabled()) {
-    Logger.info('Translate', 'translateArticleToEnglish', 'Translation disabled, storing original article only');
+    Logger.info('Translate', 'translateArticleToEnglish', 'Translation disabled, storing original article content');
     return {
-      title_en: null,
-      content_en: null,
+      title: article.title?.trim() || null,
+      content: article.content,
+      translationApplied: false,
     };
   }
 
@@ -192,24 +282,36 @@ export async function translateArticleToEnglish(article: {
     to: getTargetLanguage(),
   });
 
-  const [titleEn, contentEn] = await Promise.all([
-    article.title?.trim()
-      ? requestYoudaoTranslation(article.title)
-      : Promise.resolve(null),
-    translateHtmlContent(article.content),
-  ]);
+  try {
+    const titleEn = article.title?.trim()
+      ? await requestYoudaoTranslation(article.title)
+      : null;
+    const contentEn = await translateHtmlContent(article.content);
 
-  Logger.info('Translate', 'translateArticleToEnglish', 'Finished article translation', {
-    hasTitleTranslation: Boolean(titleEn),
-    hasContentTranslation: Boolean(contentEn),
-    titleTranslation: titleEn ? summarizeText(titleEn) : null,
-    contentTranslation: contentEn ? summarizeText(contentEn) : null,
-  });
+    Logger.info('Translate', 'translateArticleToEnglish', 'Finished article translation', {
+      hasTitleTranslation: Boolean(titleEn),
+      hasContentTranslation: Boolean(contentEn),
+      titleTranslation: titleEn ? summarizeText(titleEn) : null,
+      contentTranslation: contentEn ? summarizeText(contentEn) : null,
+    });
 
-  return {
-    title_en: titleEn,
-    content_en: contentEn,
-  };
+    return {
+      title: titleEn,
+      content: contentEn,
+      translationApplied: true,
+    };
+  } catch (error) {
+    Logger.warn('Translate', 'translateArticleToEnglish', 'Translation failed, storing original article content', {
+      title: article.title ? summarizeText(article.title) : null,
+      content: summarizeText(article.content),
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return {
+      title: article.title?.trim() || null,
+      content: article.content,
+      translationApplied: false,
+    };
+  }
 }
 
 export async function runStartupTranslationProbe(): Promise<void> {
