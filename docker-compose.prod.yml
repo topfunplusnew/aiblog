@@ -36,3 +36,31 @@ services:
       LOG_FILE: ${LOG_FILE:-}
     depends_on:
       - app
+
+  crawler-geekpark:
+    profiles:
+      - crawler-geekpark
+    build:
+      context: .
+      dockerfile: Dockerfile.crawler
+      args:
+        APT_MIRROR: ${APT_MIRROR:-mirrors.aliyun.com}
+    image: ${GEEKPARK_CRAWLER_IMAGE_NAME:-ai-blog-crawler-geekpark}:${GEEKPARK_CRAWLER_IMAGE_TAG:-latest}
+    container_name: ai-blog-crawler-geekpark
+    restart: unless-stopped
+    entrypoint: ["/usr/local/bin/crawler-geekpark-entrypoint.sh"]
+    env_file:
+      - .env.production
+    environment:
+      IMPORT_URL: ${GEEKPARK_IMPORT_URL:-}
+      CRON_SCHEDULE: ${GEEKPARK_CRON_SCHEDULE:-}
+      QUERY: ${GEEKPARK_QUERY:-}
+      PAGE_START: ${GEEKPARK_PAGE_START:-}
+      DETAIL_COUNT: ${GEEKPARK_DETAIL_COUNT:-}
+      MAX_PAGES: ${GEEKPARK_MAX_PAGES:-}
+      LIMIT: ${GEEKPARK_LIMIT:-}
+      BOT_TOKEN: ${GEEKPARK_BOT_TOKEN:-}
+      IMPORT_TIMEOUT: ${GEEKPARK_IMPORT_TIMEOUT:-}
+      LOG_FILE: ${GEEKPARK_LOG_FILE:-}
+    depends_on:
+      - app
