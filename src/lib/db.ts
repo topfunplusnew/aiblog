@@ -391,7 +391,7 @@ export const dbOperations = {
         query += ' WHERE ' + conditions.join(' AND ');
       }
 
-      query += ' ORDER BY a.created_at DESC';
+      query += ' ORDER BY a.updated_at DESC';
 
       const stmt = db.prepare(query);
       return stmt.all(...params) as (Article & { category_name?: string })[];

@@ -103,7 +103,7 @@ export default async function ArticlePage({
 
 	return (
 		<article>
-			<header className="max-w-4xl mx-auto px-4 pt-8 pb-4">
+			<header className="max-w-6xl mx-auto px-4 pt-8 pb-4">
 				<Link
 					href="/"
 					className="text-sm text-gray-600 hover:text-red-700 mb-6 inline-block"
@@ -145,7 +145,7 @@ export default async function ArticlePage({
 
 			{/* 封面图 */}
 			{article.cover_image && (
-				<div className="max-w-5xl mx-auto px-4 mb-8">
+				<div className="max-w-6xl mx-auto px-4 mb-8">
 					<div className="aspect-[16/9] bg-gray-100">
 						<img
 							src={article.cover_image}
@@ -157,7 +157,7 @@ export default async function ArticlePage({
 			)}
 
 			{/* 正文内容 */}
-			<div className="max-w-3xl mx-auto px-4 pb-12">
+			<div className="max-w-6xl mx-auto px-4 pb-12">
 				<div
 					className="prose prose-lg max-w-none"
 					dangerouslySetInnerHTML={{
