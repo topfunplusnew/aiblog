@@ -5,6 +5,7 @@ services:
       dockerfile: Dockerfile
       args:
         APT_MIRROR: ${APT_MIRROR:-mirrors.aliyun.com}
+        NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ${NEXT_SERVER_ACTIONS_ENCRYPTION_KEY:-}
     image: ai-blog:local
     container_name: ai-blog
     restart: unless-stopped
@@ -29,15 +30,46 @@ services:
     env_file:
       - .env.production
     environment:
-      IMPORT_URL: ${CRAWLER_IMPORT_URL:-http://app:3000/api/ingest/tmtpost}
-      CRON_SCHEDULE: ${CRAWLER_CRON_SCHEDULE:-0 * * * *}
-      QUERY: ${CRAWLER_QUERY:-ai}
-      SUBTYPE: ${CRAWLER_SUBTYPE:-news}
-      BASIS: ${CRAWLER_BASIS:-time}
-      DETAIL_COUNT: ${CRAWLER_DETAIL_COUNT:-5}
-      MAX_PAGES: ${CRAWLER_MAX_PAGES:-10}
-      LIMIT: ${CRAWLER_LIMIT:-10}
+      IMPORT_URL: ${CRAWLER_IMPORT_URL:-}
+      CRON_SCHEDULE: ${CRAWLER_CRON_SCHEDULE:-}
+      QUERY: ${CRAWLER_QUERY:-}
+      SUBTYPE: ${CRAWLER_SUBTYPE:-}
+      BASIS: ${CRAWLER_BASIS:-}
+      DETAIL_COUNT: ${CRAWLER_DETAIL_COUNT:-}
+      MAX_PAGES: ${CRAWLER_MAX_PAGES:-}
+      LIMIT: ${CRAWLER_LIMIT:-}
       BOT_TOKEN: ${CRAWLER_BOT_TOKEN:-}
-      LOG_FILE: ${CRAWLER_LOG_FILE:-/var/log/crawler/cron.log}
+      IMPORT_TIMEOUT: ${CRAWLER_IMPORT_TIMEOUT:-}
+      LOG_FILE: ${CRAWLER_LOG_FILE:-}
+      TZ: ${CRAWLER_TZ:-${TZ:-UTC}}
+    depends_on:
+      - app
+
+  crawler-geekpark:
+    profiles:
+      - crawler-geekpark
+    build:
+      context: .
+      dockerfile: Dockerfile.crawler
+      args:
+        APT_MIRROR: ${APT_MIRROR:-mirrors.aliyun.com}
+    image: ai-blog-crawler-geekpark:local
+    container_name: ai-blog-crawler-geekpark
+    restart: unless-stopped
+    entrypoint: ["/usr/local/bin/crawler-geekpark-entrypoint.sh"]
+    env_file:
+      - .env.production
+    environment:
+      IMPORT_URL: ${GEEKPARK_CRAWLER_IMPORT_URL:-}
+      CRON_SCHEDULE: ${GEEKPARK_CRAWLER_CRON_SCHEDULE:-}
+      QUERY: ${GEEKPARK_CRAWLER_QUERY:-}
+      PAGE_START: ${GEEKPARK_CRAWLER_PAGE_START:-}
+      DETAIL_COUNT: ${GEEKPARK_CRAWLER_DETAIL_COUNT:-}
+      MAX_PAGES: ${GEEKPARK_CRAWLER_MAX_PAGES:-}
+      LIMIT: ${GEEKPARK_CRAWLER_LIMIT:-}
+      BOT_TOKEN: ${GEEKPARK_CRAWLER_BOT_TOKEN:-}
+      IMPORT_TIMEOUT: ${GEEKPARK_CRAWLER_IMPORT_TIMEOUT:-}
+      LOG_FILE: ${GEEKPARK_CRAWLER_LOG_FILE:-}
+      TZ: ${GEEKPARK_CRAWLER_TZ:-${TZ:-UTC}}
     depends_on:
       - app

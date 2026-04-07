@@ -6,6 +6,7 @@ import base64
 import json
 import re
 import sys
+import socket
 from html import unescape
 from http.cookiejar import CookieJar
 from typing import Any
@@ -28,6 +29,9 @@ USER_AGENT = (
 XOR_KEY = "00000008d78d46a"
 DETAIL_APP_VERSION = "1.0.0"
 DEFAULT_DETAIL_COUNT = 5
+SOURCE_NAME = "tmtpost"
+DEFAULT_HTTP_TIMEOUT = 20
+DEFAULT_IMPORT_TIMEOUT = 600
 ID_PATTERN = re.compile(r"\b\d{5,}\.html\b")
 INPUT_PATTERN = re.compile(
     r'<input[^>]+name="(?P<name>time|code)"[^>]+value="(?P<value>[^"]*)"',
@@ -47,6 +51,7 @@ def request_text(
     extra_headers: dict[str, str] | None = None,
     method: str = "GET",
     body: bytes | None = None,
+    timeout: int = DEFAULT_HTTP_TIMEOUT,
 ) -> str:
     if params:
         query = urlencode(params)
@@ -62,7 +67,7 @@ def request_text(
 
     req = Request(url, headers=headers, data=body, method=method)
     try:
-        with opener.open(req, timeout=20) as resp:
+        with opener.open(req, timeout=timeout) as resp:
             return resp.read().decode("utf-8", errors="replace")
     except HTTPError as exc:
         return exc.read().decode("utf-8", errors="replace")
@@ -75,6 +80,7 @@ def request_json(
     extra_headers: dict[str, str] | None = None,
     method: str = "GET",
     body: bytes | None = None,
+    timeout: int = DEFAULT_HTTP_TIMEOUT,
 ) -> dict[str, Any]:
     return json.loads(
         request_text(
@@ -84,6 +90,7 @@ def request_json(
             extra_headers=extra_headers,
             method=method,
             body=body,
+            timeout=timeout,
         )
     )
 
@@ -121,13 +128,13 @@ def normalize_word_id(raw_id: str) -> str:
     return raw_id.removesuffix(".html")
 
 
-def fetch_code_seed(opener) -> tuple[str, str]:
-    payload = request_json(opener, GET_CODE_URL)
+def fetch_code_seed(opener, timeout: int = DEFAULT_HTTP_TIMEOUT) -> tuple[str, str]:
+    payload = request_json(opener, GET_CODE_URL, timeout=timeout)
     return str(payload["time"]), str(payload["code"])
 
 
-def fetch_search_page(opener, query: str) -> tuple[str, str]:
-    html = request_text(opener, SEARCH_URL.format(query=quote(query)))
+def fetch_search_page(opener, query: str, timeout: int = DEFAULT_HTTP_TIMEOUT) -> tuple[str, str]:
+    html = request_text(opener, SEARCH_URL.format(query=quote(query)), timeout=timeout)
     fields = extract_hidden_fields(html)
     time_value = fields.get("time")
     code_value = fields.get("code")
@@ -135,7 +142,7 @@ def fetch_search_page(opener, query: str) -> tuple[str, str]:
     if time_value and code_value:
         return time_value, code_value
 
-    return fetch_code_seed(opener)
+    return fetch_code_seed(opener, timeout=timeout)
 
 
 def fetch_search_ids(
@@ -145,8 +152,9 @@ def fetch_search_ids(
     basis: str,
     limit: int,
     max_pages: int,
+    timeout: int = DEFAULT_HTTP_TIMEOUT,
 ) -> list[str]:
-    time_value, code_seed = fetch_search_page(opener, query)
+    time_value, code_seed = fetch_search_page(opener, query, timeout=timeout)
     found: list[str] = []
     seen: set[str] = set()
 
@@ -168,6 +176,7 @@ def fetch_search_ids(
                 "data": json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
                 "code": build_code(payload, api_path, code_seed),
             },
+            timeout=timeout,
         )
         if response.get("result") != "ok":
             raise RuntimeError(f"unexpected search API result: {response!r}")
@@ -190,11 +199,12 @@ def fetch_search_ids(
     return found
 
 
-def fetch_word_detail(opener, word_id: str) -> dict[str, Any]:
+def fetch_word_detail(opener, word_id: str, timeout: int = DEFAULT_HTTP_TIMEOUT) -> dict[str, Any]:
     response = request_json(
         opener,
         DETAIL_URL.format(word_id=word_id),
         extra_headers={"app_version": DETAIL_APP_VERSION},
+        timeout=timeout,
     )
     if response.get("result") != "ok":
         raise RuntimeError(f"unexpected detail API result for {word_id}: {response!r}")
@@ -205,6 +215,7 @@ def collect_word_details(
     opener,
     ids_with_suffix: list[str],
     detail_count: int,
+    timeout: int = DEFAULT_HTTP_TIMEOUT,
 ) -> list[dict[str, Any]]:
     detail_results: list[dict[str, Any]] = []
     for item in ids_with_suffix:
@@ -212,7 +223,7 @@ def collect_word_details(
             break
 
         word_id = normalize_word_id(item)
-        response = fetch_word_detail(opener, word_id)
+        response = fetch_word_detail(opener, word_id, timeout=timeout)
         detail_results.append(
             {
                 "source_id": item,
@@ -242,6 +253,58 @@ def build_import_items(detail_results: list[dict[str, Any]]) -> list[dict[str, A
     return items
 
 
+def lookup_existing_external_ids(
+    opener,
+    import_url: str,
+    bot_token: str,
+    external_ids: list[str],
+    timeout: int,
+) -> set[str]:
+    if not external_ids:
+        return set()
+
+    response = request_json(
+        opener,
+        import_url,
+        params={"external_ids": ",".join(external_ids)},
+        extra_headers={
+            "Authorization": f"Bearer {bot_token}",
+            "Accept": "application/json",
+        },
+        timeout=timeout,
+    )
+    payload = response.get("data") or {}
+    return {str(item) for item in (payload.get("existing_external_ids") or [])}
+
+
+def build_summary_output(
+    args: argparse.Namespace,
+    ids: list[str],
+    candidate_ids: list[str],
+    detail_results: list[dict[str, Any]],
+    existing_external_ids: set[str],
+    import_result: dict[str, Any] | None,
+) -> dict[str, Any]:
+    output: dict[str, Any] = {
+        "query": args.query,
+        "detail_count": args.detail_count,
+        "matched_id_count": len(ids),
+        "existing_id_count": len(existing_external_ids),
+        "candidate_id_count": len(candidate_ids),
+        "requested_ids": [result["source_id"] for result in detail_results],
+    }
+    if import_result is not None:
+        payload = import_result.get("data") or {}
+        output["import_result"] = {
+            "success": import_result.get("success"),
+            "message": import_result.get("message"),
+            "job_id": ((payload.get("job") or {}).get("id")),
+            "stats": payload.get("stats"),
+            "imported_article_count": len(payload.get("imported_articles") or []),
+        }
+    return output
+
+
 def import_to_project(
     opener,
     import_url: str,
@@ -250,6 +313,7 @@ def import_to_project(
     subtype: str,
     requested_count: int,
     items: list[dict[str, Any]],
+    timeout: int,
 ) -> dict[str, Any]:
     payload = {
         "query": query,
@@ -267,6 +331,7 @@ def import_to_project(
             "Content-Type": "application/json; charset=utf-8",
             "Accept": "application/json",
         },
+        timeout=timeout,
     )
 
 
@@ -289,6 +354,18 @@ def parse_args() -> argparse.Namespace:
         help=f"Number of ids to request detail for, default: {DEFAULT_DETAIL_COUNT}",
     )
     parser.add_argument(
+        "--http-timeout",
+        type=int,
+        default=DEFAULT_HTTP_TIMEOUT,
+        help=f"Timeout in seconds for TMTPost search/detail requests, default: {DEFAULT_HTTP_TIMEOUT}",
+    )
+    parser.add_argument(
+        "--import-timeout",
+        type=int,
+        default=DEFAULT_IMPORT_TIMEOUT,
+        help=f"Timeout in seconds for the import POST request, default: {DEFAULT_IMPORT_TIMEOUT}",
+    )
+    parser.add_argument(
         "--import-url",
         help="Optional Next.js ingest endpoint, for example: http://localhost:3000/api/ingest/tmtpost",
     )
@@ -296,12 +373,25 @@ def parse_args() -> argparse.Namespace:
         "--bot-token",
         help="Bot token used when posting to the Next.js ingest endpoint",
     )
+    parser.add_argument(
+        "--full-output",
+        action="store_true",
+        help="Print full detail payloads instead of the default compact summary",
+    )
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
     opener = build_opener_with_cookies()
+
+    if args.detail_count <= 0:
+        print("detail fetch failed: --detail-count must be greater than 0", file=sys.stderr)
+        return 3
+
+    if args.http_timeout <= 0 or args.import_timeout <= 0:
+        print("search fetch failed: --http-timeout and --import-timeout must be greater than 0", file=sys.stderr)
+        return 3
 
     try:
         ids = fetch_search_ids(
@@ -311,6 +401,7 @@ def main() -> int:
             basis=args.basis,
             limit=args.limit,
             max_pages=args.max_pages,
+            timeout=args.http_timeout,
         )
     except Exception as exc:
         print(f"search fetch failed: {exc}", file=sys.stderr)
@@ -320,47 +411,85 @@ def main() -> int:
         print("search fetch failed: no valid *.html ids found", file=sys.stderr)
         return 2
 
-    if args.detail_count <= 0:
-        print("detail fetch failed: --detail-count must be greater than 0", file=sys.stderr)
-        return 3
-
-    try:
-        detail_results = collect_word_details(opener, ids, args.detail_count)
-    except Exception as exc:
-        print(f"detail fetch failed: {exc}", file=sys.stderr)
-        return 4
-
-    if not detail_results:
-        print("detail fetch failed: no detail data collected", file=sys.stderr)
-        return 5
-
-    output: dict[str, Any] = {
-        "query": args.query,
-        "detail_count": args.detail_count,
-        "matched_id_count": len(ids),
-        "requested_ids": ids[: args.detail_count],
-        "details": detail_results,
-    }
+    existing_external_ids: set[str] = set()
+    candidate_ids = ids
 
     if args.import_url:
         if not args.bot_token:
             print("import failed: --bot-token is required when --import-url is provided", file=sys.stderr)
             return 6
-
-        items = build_import_items(detail_results)
         try:
-            output["import_result"] = import_to_project(
+            existing_external_ids = lookup_existing_external_ids(
                 opener=opener,
                 import_url=args.import_url,
                 bot_token=args.bot_token,
-                query=args.query,
-                subtype=args.subtype,
-                requested_count=args.detail_count,
-                items=items,
+                external_ids=[normalize_word_id(item) for item in ids],
+                timeout=args.import_timeout,
             )
         except Exception as exc:
-            print(f"import failed: {exc}", file=sys.stderr)
+            print(f"existing id lookup failed: {exc}", file=sys.stderr)
             return 7
+        candidate_ids = [item for item in ids if normalize_word_id(item) not in existing_external_ids]
+
+    detail_results: list[dict[str, Any]] = []
+    if candidate_ids:
+        try:
+            detail_results = collect_word_details(
+                opener,
+                candidate_ids,
+                args.detail_count,
+                timeout=args.http_timeout,
+            )
+        except Exception as exc:
+            print(f"detail fetch failed: {exc}", file=sys.stderr)
+            return 4
+
+        if not detail_results:
+            print("detail fetch failed: no detail data collected", file=sys.stderr)
+            return 5
+
+    import_result: dict[str, Any] | None = None
+
+    if args.import_url:
+        items = build_import_items(detail_results)
+        if items:
+            try:
+                import_result = import_to_project(
+                    opener=opener,
+                    import_url=args.import_url,
+                    bot_token=args.bot_token,
+                    query=args.query,
+                    subtype=args.subtype,
+                    requested_count=len(items),
+                    items=items,
+                    timeout=args.import_timeout,
+                )
+            except TimeoutError:
+                print(
+                    f"import failed: timed out after {args.import_timeout}s; increase --import-timeout if translation/import is slow",
+                    file=sys.stderr,
+                )
+                return 8
+            except socket.timeout:
+                print(
+                    f"import failed: timed out after {args.import_timeout}s; increase --import-timeout if translation/import is slow",
+                    file=sys.stderr,
+                )
+                return 8
+            except Exception as exc:
+                print(f"import failed: {exc}", file=sys.stderr)
+                return 8
+
+    output = build_summary_output(
+        args=args,
+        ids=ids,
+        candidate_ids=candidate_ids,
+        detail_results=detail_results,
+        existing_external_ids=existing_external_ids,
+        import_result=import_result,
+    )
+    if args.full_output:
+        output["details"] = detail_results
 
     print(json.dumps(output, ensure_ascii=False, indent=2))
     return 0

@@ -1,10 +1,12 @@
 # syntax=docker/dockerfile:1.7
 
 ARG APT_MIRROR=mirrors.aliyun.com
+ARG NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
 
 FROM node:20-bookworm-slim AS base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=${NEXT_SERVER_ACTIONS_ENCRYPTION_KEY}
 ARG APT_MIRROR
 RUN sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources
 

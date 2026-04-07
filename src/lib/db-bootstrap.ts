@@ -10,6 +10,14 @@ const DEFAULT_SQLITE_JOURNAL_MODE = fs.existsSync("/.dockerenv") ? "DELETE" : "W
 const SQLITE_JOURNAL_MODE = normalizeJournalMode(
   process.env.SQLITE_JOURNAL_MODE || DEFAULT_SQLITE_JOURNAL_MODE,
 );
+const DATABASE_INIT_LOCK_TIMEOUT_MS = parsePositiveInteger(
+  process.env.SQLITE_INIT_LOCK_TIMEOUT_MS,
+  30_000,
+);
+const DATABASE_INIT_LOCK_POLL_MS = parsePositiveInteger(
+  process.env.SQLITE_INIT_LOCK_POLL_MS,
+  100,
+);
 
 const schemaSql = `
   CREATE TABLE IF NOT EXISTS users (
@@ -32,9 +40,11 @@ const schemaSql = `
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     category_id INTEGER,
     title       TEXT,
+    title_en    TEXT,
     source      TEXT,
     cover_image TEXT,
     content     TEXT NOT NULL,
+    content_en  TEXT,
     status      TEXT NOT NULL DEFAULT 'pending',
     created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at  DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -107,11 +117,13 @@ function ensureColumn(
 }
 
 function applyRuntimeMigrations(db: Database.Database): void {
+  ensureColumn(db, "articles", "title_en", "TEXT");
   ensureColumn(db, "articles", "source", "TEXT");
   ensureColumn(db, "articles", "source_platform", "TEXT");
   ensureColumn(db, "articles", "source_url", "TEXT");
   ensureColumn(db, "articles", "external_id", "TEXT");
   ensureColumn(db, "articles", "import_job_id", "INTEGER");
+  ensureColumn(db, "articles", "content_en", "TEXT");
   ensureColumn(db, "audit_logs", "category_id", "INTEGER");
 
   db.exec(`
@@ -157,6 +169,33 @@ function normalizeJournalMode(mode: string): string {
   return supportedModes.has(normalized) ? normalized : DEFAULT_SQLITE_JOURNAL_MODE;
 }
 
+function parsePositiveInteger(value: string | undefined, fallback: number): number {
+  const parsed = Number.parseInt(value || "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function isExistingLockError(error: unknown): error is NodeJS.ErrnoException {
+  return error instanceof Error && "code" in error && error.code === "EEXIST";
+}
+
+function clearStaleInitializationLock(lockPath: string): boolean {
+  try {
+    const stats = fs.statSync(lockPath);
+    if (Date.now() - stats.mtimeMs < DATABASE_INIT_LOCK_TIMEOUT_MS) {
+      return false;
+    }
+
+    fs.rmSync(lockPath, { recursive: true, force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function cleanupWalSidecars(dbPath: string, journalMode: string): void {
   if (journalMode === "WAL") {
     return;
@@ -172,6 +211,38 @@ function cleanupWalSidecars(dbPath: string, journalMode: string): void {
 
 export function prepareDatabaseForOpen(dbPath: string): void {
   cleanupWalSidecars(dbPath, SQLITE_JOURNAL_MODE);
+}
+
+export function withDatabaseInitializationLock<T>(dbPath: string, action: () => T): T {
+  const lockPath = `${dbPath}.init.lock`;
+  const deadline = Date.now() + DATABASE_INIT_LOCK_TIMEOUT_MS;
+
+  while (true) {
+    try {
+      fs.mkdirSync(lockPath);
+      break;
+    } catch (error) {
+      if (!isExistingLockError(error)) {
+        throw error;
+      }
+
+      if (clearStaleInitializationLock(lockPath)) {
+        continue;
+      }
+
+      if (Date.now() >= deadline) {
+        throw new Error(`Timed out waiting for database initialization lock: ${lockPath}`);
+      }
+
+      sleepSync(DATABASE_INIT_LOCK_POLL_MS);
+    }
+  }
+
+  try {
+    return action();
+  } finally {
+    fs.rmSync(lockPath, { recursive: true, force: true });
+  }
 }
 
 export function initializeDatabase(db: Database.Database): void {

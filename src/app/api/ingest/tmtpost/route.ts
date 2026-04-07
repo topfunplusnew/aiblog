@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { adminMiddleware, adminOrBotMiddleware } from '@/lib/auth';
+import { adminOrBotMiddleware } from '@/lib/auth';
 import { dbOperations } from '@/lib/db';
 import { invalidParamsResponse, successResponse } from '@/lib/response';
 import Logger from '@/lib/logger';
+import { translateArticleToEnglish } from '@/lib/translate';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,17 +23,50 @@ function normalizeExternalId(value: string): string {
   return value.trim().replace(/\.html$/i, '');
 }
 
+function parseExternalIds(searchParams: URLSearchParams): string[] {
+  const raw = searchParams.get('external_ids') || '';
+  if (!raw.trim()) {
+    return [];
+  }
+
+  return Array.from(
+    new Set(
+      raw
+        .split(',')
+        .map((item) => normalizeExternalId(item))
+        .filter(Boolean)
+    )
+  ).slice(0, 200);
+}
+
 function toJsonString(value: unknown): string {
   return JSON.stringify(value ?? {}, null, 0);
 }
 
 export async function GET(req: NextRequest) {
-  const authResult = await adminMiddleware(req);
+  const authResult = await adminOrBotMiddleware(req);
   if (authResult instanceof NextResponse) {
     return authResult;
   }
 
   const { searchParams } = new URL(req.url);
+  const externalIds = parseExternalIds(searchParams);
+  if (externalIds.length > 0) {
+    const existingExternalIds = externalIds.filter((externalId) =>
+      dbOperations.article.findBySourceExternal(SOURCE_NAME, externalId) ||
+      dbOperations.crawlItem.findBySourceAndExternalId(SOURCE_NAME, externalId)
+    );
+
+    return NextResponse.json(successResponse({
+      source_name: SOURCE_NAME,
+      existing_external_ids: existingExternalIds,
+    }));
+  }
+
+  if (authResult.role !== 'admin') {
+    return NextResponse.json(invalidParamsResponse('external_ids is required for bot access'), { status: 400 });
+  }
+
   const limit = Math.max(1, Math.min(100, parseInt(searchParams.get('limit') || '20', 10)));
   const jobs = dbOperations.crawlJob.getRecentBySource(SOURCE_NAME, limit);
   return NextResponse.json(successResponse(jobs));
@@ -76,12 +110,24 @@ export async function POST(req: NextRequest) {
     for (const item of items) {
       const externalId = typeof item.external_id === 'string' ? normalizeExternalId(item.external_id) : '';
       if (!externalId || !item.content?.trim()) {
+        Logger.warn('TmtpostIngest', 'POST', '采集项缺少必要字段，已跳过', {
+          jobId: job.id,
+          externalId,
+          hasContent: Boolean(item.content?.trim()),
+          title: item.title || null,
+        });
         stats.failed++;
         continue;
       }
 
       const existingArticle = dbOperations.article.findBySourceExternal(SOURCE_NAME, externalId);
       if (existingArticle) {
+        Logger.info('TmtpostIngest', 'POST', '采集项已存在文章，跳过导入与翻译', {
+          jobId: job.id,
+          externalId,
+          articleId: existingArticle.id,
+          title: item.title || null,
+        });
         stats.skipped++;
         continue;
       }
@@ -91,6 +137,12 @@ export async function POST(req: NextRequest) {
 
       let crawlItemId: number;
       if (existingCrawlItem?.article_id) {
+        Logger.info('TmtpostIngest', 'POST', '采集项已关联文章，跳过导入与翻译', {
+          jobId: job.id,
+          externalId,
+          articleId: existingCrawlItem.article_id,
+          title: item.title || null,
+        });
         stats.skipped++;
         continue;
       }
@@ -116,22 +168,44 @@ export async function POST(req: NextRequest) {
       }
 
       try {
-        const article = dbOperations.article.create({
+        Logger.info('TmtpostIngest', 'POST', '开始翻译并导入采集项', {
+          jobId: job.id,
+          externalId,
+          title: item.title || null,
+        });
+        const translatedArticle = await translateArticleToEnglish({
           title: item.title,
+          content: item.content,
+        });
+        const article = dbOperations.article.create({
+          title: translatedArticle.title || undefined,
+          title_en: null,
           source: item.source_label || '钛媒体',
           source_platform: SOURCE_NAME,
           source_url: item.source_url,
           external_id: externalId,
           import_job_id: job.id,
           cover_image: item.cover_image,
-          content: item.content,
+          content: translatedArticle.content,
+          content_en: null,
         });
 
         dbOperations.crawlItem.markImported(crawlItemId, article.id);
         importedArticles.push({ article_id: article.id, external_id: externalId });
+        Logger.info('TmtpostIngest', 'POST', '采集项翻译并导入成功', {
+          jobId: job.id,
+          externalId,
+          articleId: article.id,
+          translationApplied: translatedArticle.translationApplied,
+        });
         stats.imported++;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
+        Logger.error('TmtpostIngest', 'POST', '采集项翻译或导入失败', error, {
+          jobId: job.id,
+          externalId,
+          title: item.title || null,
+        });
         dbOperations.crawlItem.markFailed(crawlItemId, message);
         stats.failed++;
       }

@@ -73,6 +73,8 @@ cp .env.production.example .env.production
 ./startup.sh
 ```
 
+首次使用 Docker 前，建议在 `.env.production` 中填入固定的 `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`。这样在本地重新构建镜像后，旧标签页不容易触发 Next.js 的 `Failed to find Server Action` 报错。
+
 如需同时启动定时爬虫：
 
 ```bash
@@ -151,6 +153,18 @@ Content-Type: application/json
 }
 ```
 
+如果配置了有道翻译，服务端会在写入数据库前将 `title` 和 `content` 自动翻译成英文后保存到 `articles.title_en`、`articles.content_en`；如果没有配置有道应用凭据，则会直接按原文入库，不执行翻译。
+
+配置所需环境变量：
+
+```bash
+YOUDAO_TRANSLATE_APP_KEY=your-youdao-app-key
+YOUDAO_TRANSLATE_APP_SECRET=your-youdao-app-secret
+YOUDAO_TRANSLATE_API_URL=https://openapi.youdao.com/api
+YOUDAO_TRANSLATE_FROM=auto
+YOUDAO_TRANSLATE_TO=en
+```
+
 ### 采集导入 API
 
 TMTPost 爬虫通过专用导入接口进入系统：
@@ -197,5 +211,6 @@ npm run dev
 - `docker-compose.yaml` 面向本地环境，会基于当前源码 `build` 出 `ai-blog:local`
 - `docker-compose.prod.yml` 面向服务器环境，`app` 使用 `${IMAGE_NAME}:${IMAGE_TAG}`，`crawler` 使用 `${CRAWLER_IMAGE_NAME}:${CRAWLER_IMAGE_TAG}`
 - `crawler` 服务是可选 profile，只有在 `ENABLE_CRAWLER=true` 时才会通过 `startup.sh` 启动
-- crawler 容器内部通过 cron 定时执行 `spider/tmtpost_search_ids.py`，并调用 `/api/ingest/tmtpost`
+- crawler 容器启动后会先立即执行一次 `spider/tmtpost_search_ids.py`，随后再按 cron 定时执行，并调用 `/api/ingest/tmtpost`
+- 后续 cron 执行日志会直接写入容器标准输出，可通过 `docker logs ai-blog-crawler` 查看；同时仍会追加到容器内的 `CRAWLER_LOG_FILE`
 - 应用启动时会自动创建 `data/blog.db`、建表并插入默认管理员账号；`scripts/init-db.js` 仍然用于“删除旧库并重建”的场景

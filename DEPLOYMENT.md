@@ -42,6 +42,7 @@ HOSTNAME=0.0.0.0
 PORT=3000
 APP_PORT=3000
 JWT_SECRET=replace-with-a-long-random-secret
+NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=replace-with-a-long-random-32-byte-secret
 NEXT_TELEMETRY_DISABLED=1
 ADMIN_USERNAME=xsadmin
 ADMIN_EMAIL=admin@xinshang.com
@@ -67,7 +68,7 @@ Do not commit the real `.env.production`. Put the full env content into the GitH
 `docker-compose.yaml` is for local `docker compose up --build`.
 `docker-compose.prod.yml` is for server deployment.
 
-The crawler is optional and runs under the compose profile `crawler`. When enabled, it uses cron inside a separate container and posts scraped content to `http://app:3000/api/ingest/tmtpost`.
+The crawler is optional and runs under the compose profile `crawler`. When enabled, it runs one crawl immediately on container startup, then continues on cron inside a separate container and posts scraped content to `http://app:3000/api/ingest/tmtpost`.
 
 ## Required GitHub secrets
 
@@ -87,6 +88,7 @@ The crawler is optional and runs under the compose profile `crawler`. When enabl
 ### App config secret
 
 - `APP_ENV_FILE`: the full multi-line contents of the production env file
+- `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`: the same stable encryption key used at image build time for Next.js Server Actions
 
 ## Recommended server bootstrap
 
@@ -124,6 +126,7 @@ ENABLE_CRAWLER=true ./startup.sh
 
 - The workflow tags images with both `latest` and the commit SHA
 - The server deploys the SHA tag for deterministic releases
+- `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` must stay stable across builds. If it changes, browsers with an older page bundle can hit `Failed to find Server Action "x"` after a deployment.
 - SQLite data is stored outside the container in `./data`
 - The app creates tables automatically on first boot, but `scripts/init-db.js` still resets the database locally when you need a clean rebuild
 - If you use the crawler in production, make sure outbound access to `www.tmtpost.com` and `api.tmtpost.com` is allowed

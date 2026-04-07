@@ -1,14 +1,29 @@
 #!/usr/bin/env sh
 set -eu
 
-enable_crawler="${ENABLE_CRAWLER:-}"
+read_env_value() {
+  key="$1"
 
-if [ -z "$enable_crawler" ] && [ -f .env.production ]; then
-  enable_crawler="$(
-    awk '
+  if [ ! -f .env.production ]; then
+    return 0
+  fi
+
+  awk -v key="$key" '
       /^[[:space:]]*(#|$)/ { next }
-      /^[[:space:]]*ENABLE_CRAWLER[[:space:]]*=/ {
-        value = substr($0, index($0, "=") + 1)
+      {
+        line = $0
+        eq = index(line, "=")
+        if (eq == 0) {
+          next
+        }
+
+        name = substr(line, 1, eq - 1)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
+        if (name != key) {
+          next
+        }
+
+        value = substr(line, eq + 1)
         sub(/\r$/, "", value)
         sub(/[[:space:]]+#.*$/, "", value)
         gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
@@ -23,11 +38,28 @@ if [ -z "$enable_crawler" ] && [ -f .env.production ]; then
         exit
       }
     ' ./.env.production
-  )"
+}
+
+enable_crawler="${ENABLE_CRAWLER:-}"
+enable_geekpark_crawler="${ENABLE_GEEKPARK_CRAWLER:-}"
+
+if [ -z "$enable_crawler" ]; then
+  enable_crawler="$(read_env_value ENABLE_CRAWLER)"
 fi
 
-if [ "${enable_crawler:-false}" = "true" ]; then
-  docker compose --env-file .env.production --profile crawler up -d --build
-else
-  docker compose --env-file .env.production up -d --build
+if [ -z "$enable_geekpark_crawler" ]; then
+  enable_geekpark_crawler="$(read_env_value ENABLE_GEEKPARK_CRAWLER)"
 fi
+
+set -- docker compose --env-file .env.production
+
+if [ "${enable_crawler:-false}" = "true" ]; then
+  set -- "$@" --profile crawler
+fi
+
+if [ "${enable_geekpark_crawler:-false}" = "true" ]; then
+  set -- "$@" --profile crawler-geekpark
+fi
+
+set -- "$@" up -d --build
+"$@"

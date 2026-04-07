@@ -9,6 +9,8 @@ interface Article {
   title: string | null;
   source: string | null;
   category_id: number | null;
+  cover_image: string | null;
+  content: string;
   category_name?: string | null;
   status: 'pending' | 'approved' | 'rejected';
   created_at: string;
