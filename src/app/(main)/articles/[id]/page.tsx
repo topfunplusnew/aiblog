@@ -88,7 +88,7 @@ export default async function ArticlePage({
 
 	if (!article) {
 		return (
-			<div className="max-w-4xl mx-auto px-4 py-16 text-center">
+			<div className="max-w-6xl mx-auto px-4 md:px-6 lg:px-12 py-16 text-center">
 				<h1 className="text-3xl font-bold mb-4">Article not found</h1>
 				<Link href="/" className="text-red-700 hover:underline">
 					Back to Home
@@ -103,7 +103,7 @@ export default async function ArticlePage({
 
 	return (
 		<article>
-			<header className="max-w-6xl mx-auto px-4 pt-8 pb-4">
+			<header className="max-w-6xl mx-auto px-4 md:px-6 lg:px-12 pt-8 pb-4">
 				<Link
 					href="/"
 					className="text-sm text-gray-600 hover:text-red-700 mb-6 inline-block"
@@ -145,7 +145,7 @@ export default async function ArticlePage({
 
 			{/* 封面图 */}
 			{article.cover_image && (
-				<div className="max-w-6xl mx-auto px-4 mb-8">
+				<div className="max-w-6xl mx-auto px-4 md:px-6 lg:px-12 mb-8">
 					<div className="aspect-[16/9] bg-gray-100">
 						<img
 							src={article.cover_image}
@@ -157,7 +157,7 @@ export default async function ArticlePage({
 			)}
 
 			{/* 正文内容 */}
-			<div className="max-w-6xl mx-auto px-4 pb-12">
+			<div className="max-w-6xl mx-auto px-4 md:px-6 lg:px-12 pb-12">
 				<div
 					className="prose prose-lg max-w-none"
 					dangerouslySetInnerHTML={{
@@ -176,7 +176,7 @@ export default async function ArticlePage({
 
 			{/* 相关文章推荐 */}
 			{relatedArticles.length > 0 && (
-				<div className="max-w-6xl mx-auto px-4 py-12 border-t border-gray-200">
+				<div className="max-w-6xl mx-auto px-4 md:px-6 lg:px-12 py-12 border-t border-gray-200">
 					<h2 className="text-2xl font-bold mb-8">
 						More{article.category_name ? ` ${article.category_name}` : ''} Articles
 					</h2>

@@ -126,7 +126,7 @@ export default function AuditPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto px-4 md:px-6 lg:px-12 py-8">
         <div className="flex justify-center items-center h-64">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-red-700"></div>
         </div>
@@ -136,7 +136,7 @@ export default function AuditPage() {
 
   if (error) {
     return (
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto px-4 md:px-6 lg:px-12 py-8">
         <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
           <strong className="font-bold">Error: </strong>
           <span>{error}</span>
@@ -146,7 +146,7 @@ export default function AuditPage() {
   }
 
   return (
-    <div className="container mx-auto px-4 py-8">
+    <div className="container mx-auto px-4 md:px-6 lg:px-12 py-8">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold">Article Review</h1>
         <div className="flex gap-4">

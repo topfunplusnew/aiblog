@@ -171,7 +171,7 @@ export default function ArticlesAdminPage() {
   if (loading) return <div className="p-8">Loading...</div>;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
+    <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-12 py-8">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-3xl font-bold">Article Management</h1>
         <Link href="/audit" className="text-red-700 hover:underline">← Back to Audit</Link>

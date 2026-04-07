@@ -89,7 +89,7 @@ export default function Header() {
 		<header className="border-b border-gray-200">
 			{/* ── 顶部栏 ── */}
 			<div className="bg-red-700 text-white py-2">
-				<div className="max-w-6xl mx-auto px-4 flex justify-between items-center gap-4">
+				<div className="max-w-6xl mx-auto px-4 md:px-6 lg:px-12 flex justify-between items-center gap-4">
 					{/* Logo */}
 					<Link href="/" className="flex items-center flex-shrink-0">
 						<img
@@ -214,7 +214,7 @@ export default function Header() {
 
 			{/* ── 导航栏：Home + 动态分类 ── */}
 			<nav className="bg-white">
-				<div className="max-w-6xl mx-auto px-4">
+				<div className="max-w-6xl mx-auto px-4 md:px-6 lg:px-12">
 					<ul className="flex gap-6 py-3 overflow-x-auto scrollbar-none">
 						<li>
 							<Link

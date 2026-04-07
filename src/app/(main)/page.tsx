@@ -198,7 +198,7 @@ export default async function Home({ searchParams }: PageProps) {
   if (q) baseParams.q = q;
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
+    <div className="max-w-6xl mx-auto px-4 md:px-6 lg:px-12 py-8">
       {/* 页面标题行 */}
       <div className="border-t-4 border-black pt-4 mb-8 flex items-baseline justify-between">
         <h1 className="text-2xl font-bold">

@@ -99,14 +99,14 @@ export default function CrawlerAdminPage() {
 
   if (loading) {
     return (
-      <div className="container mx-auto px-4 py-8 flex justify-center items-center h-64">
+      <div className="container mx-auto px-4 md:px-6 lg:px-12 py-8 flex justify-center items-center h-64">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-red-700"></div>
       </div>
     );
   }
 
   return (
-    <div className="container mx-auto px-4 py-8 max-w-3xl">
+    <div className="container mx-auto px-4 md:px-6 lg:px-12 py-8 max-w-3xl">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold">Crawler Token</h1>
         <div className="flex gap-4">
