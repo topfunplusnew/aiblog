@@ -83,6 +83,8 @@ export interface Article {
   content_en: string | null;
   /** 审核状态：pending=待审核 / approved=已发布 / rejected=已拒绝 */
   status: 'pending' | 'approved' | 'rejected';
+  /** 浏览次数 */
+  view_count: number;
   /** 文章创建时间 */
   created_at: string;
   /** 最后更新时间 */
@@ -370,6 +372,17 @@ export const dbOperations = {
 
     delete: (id: number): boolean => {
       const stmt = db.prepare('DELETE FROM articles WHERE id = ?');
+      const result = stmt.run(id);
+      return result.changes > 0;
+    },
+
+    /** 增加文章浏览次数 */
+    incrementViewCount: (id: number): boolean => {
+      const stmt = db.prepare(`
+        UPDATE articles
+        SET view_count = view_count + 1
+        WHERE id = ?
+      `);
       const result = stmt.run(id);
       return result.changes > 0;
     },

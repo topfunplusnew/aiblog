@@ -6,6 +6,7 @@ import Logger from '@/lib/logger';
 import { TranslationRequestError, translateArticleToEnglish } from '@/lib/translate';
 
 export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
 
 interface RouteContext {
   params: Promise<{ id: string }>;

@@ -5,6 +5,8 @@ import { successResponse, invalidParamsResponse } from '@/lib/response';
 import Logger from '@/lib/logger';
 import { translateArticleToEnglish } from '@/lib/translate';
 
+export const runtime = 'nodejs';
+
 /** 批量创建文章（仅 Bot 脚本或管理员可调用）
  *  请求体：{ articles: Array<{ title?, source?, content, cover_image? }> }
  *  每篇文章 content 为必填，其余可选

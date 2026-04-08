@@ -4,6 +4,7 @@ import { dbOperations } from '@/lib/db';
 import { successResponse, invalidParamsResponse, categoryExistsResponse } from '@/lib/response';
 
 export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
 
 export async function GET() {
   try {

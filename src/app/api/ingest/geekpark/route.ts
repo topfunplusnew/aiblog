@@ -6,6 +6,7 @@ import Logger from '@/lib/logger';
 import { translateArticleToEnglish } from '@/lib/translate';
 
 export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
 
 const SOURCE_NAME = 'geekpark';
 

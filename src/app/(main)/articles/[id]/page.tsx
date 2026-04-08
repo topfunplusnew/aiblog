@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { dbOperations } from '@/lib/db';
+import { NextArticleButton } from '@/components/NextArticleButton';
 
 interface Article {
 	id: number;
@@ -39,9 +40,43 @@ async function fetchRelatedArticles(categoryId: number, excludeId: number) {
 		categoryId,
 	});
 
+	// 按浏览次数降序排序，然后排除当前文章，取前3个
 	return articles
 		.filter((article) => article.id !== excludeId)
+		.sort((a, b) => (b.view_count || 0) - (a.view_count || 0))
 		.slice(0, 3);
+}
+
+async function fetchNextArticle(articleId: number, categoryId: number | null) {
+	let articles: any[];
+
+	// 如果没有分类，使用所有已发布文章
+	if (!categoryId) {
+		articles = dbOperations.article.getWithCategory({
+			status: 'approved',
+		});
+	} else {
+		// 同分类的文章
+		articles = dbOperations.article.getWithCategory({
+			status: 'approved',
+			categoryId,
+		});
+	}
+
+	// 按浏览次数降序排序
+	const sorted = articles.sort((a, b) => (b.view_count || 0) - (a.view_count || 0));
+
+	// 找到当前文章的位置
+	const currentIndex = sorted.findIndex((a) => a.id === articleId);
+
+	// 如果找到了，返回下一个；如果是最后一个，回到第一个
+	if (currentIndex !== -1) {
+		const nextIndex = (currentIndex + 1) % sorted.length;
+		return sorted[nextIndex];
+	}
+
+	// 如果没找到（不应该发生），返回第一个
+	return sorted[0] || null;
 }
 
 function ShareButtons() {
@@ -97,9 +132,15 @@ export default async function ArticlePage({
 		);
 	}
 
+	// 增加浏览次数
+	dbOperations.article.incrementViewCount(article.id);
+
 	const relatedArticles = article.category_id
 		? await fetchRelatedArticles(article.category_id, article.id)
 		: [];
+
+	// 预加载下一篇文章ID
+	const nextArticleId = await fetchNextArticle(article.id, article.category_id);
 
 	return (
 		<article>
@@ -136,7 +177,12 @@ export default async function ArticlePage({
 					<div className="flex items-center gap-4">
 						<span>
 							{new Date(article.created_at).toLocaleDateString(
-								'en-US', { month: 'short', day: 'numeric', year: 'numeric' }
+								'en-US',
+								{
+									month: 'short',
+									day: 'numeric',
+									year: 'numeric',
+								},
 							)}
 						</span>
 					</div>
@@ -149,7 +195,11 @@ export default async function ArticlePage({
 					<div className="aspect-[16/9] bg-gray-100">
 						<img
 							src={article.cover_image}
-							alt={article.title || article.source || 'Article cover'}
+							alt={
+								article.title ||
+								article.source ||
+								'Article cover'
+							}
 							className="w-full h-full object-cover"
 						/>
 					</div>
@@ -168,7 +218,11 @@ export default async function ArticlePage({
 							)
 							.replace(
 								/<p/g,
-								'<p class="mb-4 text-gray-700 leading-relaxed"',
+								'<p class="mb-4 text-gray-700 leading-relaxed text-justify"',
+							)
+							.replace(
+								/<img/g,
+								'<img class="w-full h-auto rounded-lg my-4"',
 							),
 					}}
 				/>
@@ -178,7 +232,11 @@ export default async function ArticlePage({
 			{relatedArticles.length > 0 && (
 				<div className="max-w-6xl mx-auto px-4 md:px-6 lg:px-12 py-12 border-t border-gray-200">
 					<h2 className="text-2xl font-bold mb-8">
-						More{article.category_name ? ` ${article.category_name}` : ''} Articles
+						More
+						{article.category_name
+							? ` ${article.category_name}`
+							: ''}{' '}
+						Articles
 					</h2>
 					<div className="grid grid-cols-1 md:grid-cols-3 gap-8">
 						{relatedArticles.map((related) => (
@@ -217,6 +275,9 @@ export default async function ArticlePage({
 					</div>
 				</div>
 			)}
+
+			{/* "What to Read Next"按钮 */}
+			<NextArticleButton nextArticle={nextArticleId} />
 		</article>
 	);
 }

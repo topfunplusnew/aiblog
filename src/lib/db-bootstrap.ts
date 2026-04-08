@@ -124,6 +124,7 @@ function applyRuntimeMigrations(db: Database.Database): void {
   ensureColumn(db, "articles", "external_id", "TEXT");
   ensureColumn(db, "articles", "import_job_id", "INTEGER");
   ensureColumn(db, "articles", "content_en", "TEXT");
+  ensureColumn(db, "articles", "view_count", "INTEGER DEFAULT 0");
   ensureColumn(db, "audit_logs", "category_id", "INTEGER");
 
   db.exec(`
