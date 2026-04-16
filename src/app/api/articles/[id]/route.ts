@@ -42,7 +42,7 @@ export async function GET(req: Request, context: RouteContext) {
 
 /** 更新文章（仅 Bot 脚本或管理员可调用）
  *  可更新字段：title（标题）、source（来源）、content（正文）、cover_image（封面图）
- *  如果标题或正文变更，会自动重新生成英文标题和英文正文
+ *  如果标题或正文变更，会自动重新翻译标题和正文
  *  注意：分类通过审核接口设置，此处不支持修改 category_id
  */
 export async function PUT(req: NextRequest, context: RouteContext) {

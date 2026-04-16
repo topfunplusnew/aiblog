@@ -153,17 +153,21 @@ Content-Type: application/json
 }
 ```
 
-如果配置了有道翻译，服务端会在写入数据库前将 `title` 和 `content` 自动翻译成英文后保存到 `articles.title_en`、`articles.content_en`；如果没有配置有道应用凭据，则会直接按原文入库，不执行翻译。
+如果配置了 OpenAI 翻译，服务端会在写入数据库前通过 Chat Completions 接口将 `title` 和 `content` 自动翻译成英文，然后直接保存到 `articles.title`、`articles.content`；如果没有配置 `OPENAI_API_KEY`，则会直接按原文入库，不执行翻译。
 
 配置所需环境变量：
 
 ```bash
-YOUDAO_TRANSLATE_APP_KEY=your-youdao-app-key
-YOUDAO_TRANSLATE_APP_SECRET=your-youdao-app-secret
-YOUDAO_TRANSLATE_API_URL=https://openapi.youdao.com/api
-YOUDAO_TRANSLATE_FROM=auto
-YOUDAO_TRANSLATE_TO=en
+OPENAI_API_KEY=your-openai-api-key
+OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_TRANSLATE_MODEL=gpt-4.1
+OPENAI_TRANSLATE_STARTUP_PROBE_TEXT=应用启动翻译检测
+OPENAI_TRANSLATE_RETRY_COUNT=3
+OPENAI_TRANSLATE_RETRY_BASE_DELAY_MS=1500
+OPENAI_TRANSLATE_REQUEST_INTERVAL_MS=0
 ```
+
+默认翻译系统提示词定义在 `src/lib/translate.ts` 的 `DEFAULT_OPENAI_TRANSLATION_SYSTEM_PROMPT`，可选通过 `OPENAI_TRANSLATE_SYSTEM_PROMPT` 覆盖。
 
 ### 采集导入 API
 

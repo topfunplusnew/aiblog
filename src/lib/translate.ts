@@ -1,71 +1,102 @@
-import crypto from 'node:crypto';
 import Logger from '@/lib/logger';
 
-const DEFAULT_TRANSLATE_API_URL = 'https://openapi.youdao.com/api';
-const DEFAULT_SOURCE_LANGUAGE = 'auto';
-const DEFAULT_TARGET_LANGUAGE = 'en';
+const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1';
+const DEFAULT_TRANSLATE_MODEL = 'gpt-4.1';
 const DEFAULT_STARTUP_PROBE_TEXT = '应用启动翻译检测';
 const STARTUP_PROBE_ONCE_KEY = '__AI_BLOG_TRANSLATION_STARTUP_PROBE_DONE__';
 const DEFAULT_RETRY_COUNT = 3;
-const DEFAULT_RETRY_BASE_DELAY_MS = 1200;
-const DEFAULT_REQUEST_INTERVAL_MS = 800;
+const DEFAULT_RETRY_BASE_DELAY_MS = 1500;
+const DEFAULT_REQUEST_INTERVAL_MS = 0;
 const TRANSLATION_QUEUE_KEY = '__AI_BLOG_TRANSLATION_QUEUE__';
 
-interface YoudaoTranslateResponse {
+export const DEFAULT_OPENAI_TRANSLATION_SYSTEM_PROMPT = [
+  'You are a professional translator for technology and business news articles.',
+  'Translate the user-provided text into fluent, natural, publication-ready English.',
+  'Preserve the original meaning, tone, facts, numbers, punctuation, and structure.',
+  'If the input contains HTML, keep all HTML tags, attributes, links, and tag order unchanged.',
+  'Translate only human-readable text. Do not add explanations, notes, summaries, or quotation marks.',
+  'Keep product names, company names, person names, URLs, email addresses, code identifiers, and brand terms unchanged when translating them would be unnatural or misleading.',
+  'If the source text is already English, return it as-is unless there are obvious grammar issues.',
+  'Return only the translated text.',
+].join('\n');
+
+interface OpenAIChatCompletionResponse {
+  id?: string;
+  model?: string;
+  choices?: Array<{
+    message?: {
+      content?: string | Array<{ type?: string; text?: string }>;
+    };
+  }>;
+  error?: {
+    message?: string;
+    type?: string;
+    code?: string | number | null;
+  };
+}
+
+interface TranslationRequestErrorOptions {
+  status?: number;
   errorCode?: string;
-  translation?: string[];
+  requestId?: string;
+  retryAfterMs?: number;
+  retryable?: boolean;
 }
 
 export class TranslationRequestError extends Error {
+  status?: number;
   errorCode?: string;
+  requestId?: string;
+  retryAfterMs?: number;
+  retryable: boolean;
 
-  constructor(message: string, errorCode?: string) {
+  constructor(message: string, options: TranslationRequestErrorOptions = {}) {
     super(message);
     this.name = 'TranslationRequestError';
-    this.errorCode = errorCode;
+    this.status = options.status;
+    this.errorCode = options.errorCode;
+    this.requestId = options.requestId;
+    this.retryAfterMs = options.retryAfterMs;
+    this.retryable = options.retryable ?? false;
   }
 }
 
-function getAppKey(): string | null {
-  return process.env.YOUDAO_TRANSLATE_APP_KEY?.trim() || null;
-}
-
-function getAppSecret(): string | null {
-  return process.env.YOUDAO_TRANSLATE_APP_SECRET?.trim() || null;
+function getApiKey(): string | null {
+  return process.env.OPENAI_API_KEY?.trim() || null;
 }
 
 function isTranslationEnabled(): boolean {
-  return Boolean(getAppKey() && getAppSecret());
+  return Boolean(getApiKey());
 }
 
-function getTranslateApiUrl(): string {
-  return process.env.YOUDAO_TRANSLATE_API_URL?.trim() || DEFAULT_TRANSLATE_API_URL;
+function getOpenAIBaseUrl(): string {
+  return (process.env.OPENAI_BASE_URL?.trim() || DEFAULT_OPENAI_BASE_URL).replace(/\/$/, '');
 }
 
-function getSourceLanguage(): string {
-  return process.env.YOUDAO_TRANSLATE_FROM?.trim() || DEFAULT_SOURCE_LANGUAGE;
+function getTranslateModel(): string {
+  return process.env.OPENAI_TRANSLATE_MODEL?.trim() || DEFAULT_TRANSLATE_MODEL;
 }
 
-function getTargetLanguage(): string {
-  return process.env.YOUDAO_TRANSLATE_TO?.trim() || DEFAULT_TARGET_LANGUAGE;
+function getTranslationSystemPrompt(): string {
+  return process.env.OPENAI_TRANSLATE_SYSTEM_PROMPT?.trim() || DEFAULT_OPENAI_TRANSLATION_SYSTEM_PROMPT;
 }
 
 function getStartupProbeText(): string {
-  return process.env.YOUDAO_TRANSLATE_STARTUP_PROBE_TEXT?.trim() || DEFAULT_STARTUP_PROBE_TEXT;
+  return process.env.OPENAI_TRANSLATE_STARTUP_PROBE_TEXT?.trim() || DEFAULT_STARTUP_PROBE_TEXT;
 }
 
 function getRetryCount(): number {
-  const value = Number.parseInt(process.env.YOUDAO_TRANSLATE_RETRY_COUNT || '', 10);
+  const value = Number.parseInt(process.env.OPENAI_TRANSLATE_RETRY_COUNT || '', 10);
   return Number.isFinite(value) && value >= 0 ? value : DEFAULT_RETRY_COUNT;
 }
 
 function getRetryBaseDelayMs(): number {
-  const value = Number.parseInt(process.env.YOUDAO_TRANSLATE_RETRY_BASE_DELAY_MS || '', 10);
+  const value = Number.parseInt(process.env.OPENAI_TRANSLATE_RETRY_BASE_DELAY_MS || '', 10);
   return Number.isFinite(value) && value > 0 ? value : DEFAULT_RETRY_BASE_DELAY_MS;
 }
 
 function getRequestIntervalMs(): number {
-  const value = Number.parseInt(process.env.YOUDAO_TRANSLATE_REQUEST_INTERVAL_MS || '', 10);
+  const value = Number.parseInt(process.env.OPENAI_TRANSLATE_REQUEST_INTERVAL_MS || '', 10);
   return Number.isFinite(value) && value >= 0 ? value : DEFAULT_REQUEST_INTERVAL_MS;
 }
 
@@ -81,97 +112,163 @@ function summarizeText(text: string): { length: number; preview: string } {
   };
 }
 
-function truncateForSign(text: string): string {
-  if (text.length <= 20) {
-    return text;
-  }
+function splitEdgeWhitespace(text: string): {
+  leading: string;
+  core: string;
+  trailing: string;
+} {
+  const leading = text.match(/^\s*/)?.[0] || '';
+  const trailing = text.match(/\s*$/)?.[0] || '';
+  const core = text.slice(leading.length, text.length - trailing.length);
 
-  return `${text.slice(0, 10)}${text.length}${text.slice(-10)}`;
+  return {
+    leading,
+    core,
+    trailing,
+  };
 }
 
-function buildSign(text: string, salt: string, curtime: string): string {
-  const appKey = getAppKey();
-  const appSecret = getAppSecret();
-  if (!appKey || !appSecret) {
-    throw new TranslationRequestError('Youdao translation credentials are missing');
+function parseRetryAfterMs(value: string | null): number | undefined {
+  if (!value) {
+    return undefined;
   }
 
-  const signStr = `${appKey}${truncateForSign(text)}${salt}${curtime}${appSecret}`;
-  return crypto.createHash('sha256').update(signStr, 'utf8').digest('hex');
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return seconds * 1000;
+  }
+
+  const timestamp = Date.parse(value);
+  if (Number.isNaN(timestamp)) {
+    return undefined;
+  }
+
+  const delayMs = timestamp - Date.now();
+  return delayMs > 0 ? delayMs : undefined;
 }
 
-async function executeYoudaoTranslation(text: string): Promise<string> {
-  const normalizedText = text.trim();
-  if (!normalizedText) {
-    Logger.debug('Translate', 'requestYoudaoTranslation', 'Skip empty translation text');
+function parseJson<T>(value: string): T | null {
+  if (!value.trim()) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return null;
+  }
+}
+
+function extractTranslatedText(payload: OpenAIChatCompletionResponse | null): string | null {
+  const content = payload?.choices?.[0]?.message?.content;
+  if (typeof content === 'string') {
+    return content.trim() || null;
+  }
+
+  if (Array.isArray(content)) {
+    const merged = content
+      .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+      .join('')
+      .trim();
+    return merged || null;
+  }
+
+  return null;
+}
+
+function isRetryableStatus(status: number): boolean {
+  return status === 429 || status >= 500;
+}
+
+async function executeOpenAITranslation(text: string): Promise<string> {
+  const { leading, core, trailing } = splitEdgeWhitespace(text);
+  if (!core) {
+    Logger.debug('Translate', 'requestOpenAITranslation', 'Skip empty translation text');
     return text;
   }
 
-  const appKey = getAppKey();
-  if (!appKey) {
-    Logger.info('Translate', 'requestYoudaoTranslation', 'Translation skipped because app key is not configured');
+  const apiKey = getApiKey();
+  if (!apiKey) {
+    Logger.info('Translate', 'requestOpenAITranslation', 'Translation skipped because OPENAI_API_KEY is not configured');
     return text;
   }
 
-  const salt = crypto.randomUUID();
-  const curtime = Math.floor(Date.now() / 1000).toString();
-  const sign = buildSign(text, salt, curtime);
+  const model = getTranslateModel();
 
-  const body = new URLSearchParams();
-  body.append('q', text);
-  body.append('from', getSourceLanguage());
-  body.append('to', getTargetLanguage());
-  body.append('appKey', appKey);
-  body.append('salt', salt);
-  body.append('sign', sign);
-  body.append('signType', 'v3');
-  body.append('curtime', curtime);
-
-  Logger.info('Translate', 'requestYoudaoTranslation', 'Requesting Youdao translation', {
-    from: getSourceLanguage(),
-    to: getTargetLanguage(),
-    text: summarizeText(text),
+  Logger.info('Translate', 'requestOpenAITranslation', 'Requesting OpenAI translation', {
+    model,
+    text: summarizeText(core),
   });
 
-  const response = await fetch(getTranslateApiUrl(), {
+  const response = await fetch(`${getOpenAIBaseUrl()}/chat/completions`, {
     method: 'POST',
     headers: {
-      'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
     },
-    body,
+    body: JSON.stringify({
+      model,
+      temperature: 0,
+      messages: [
+        {
+          role: 'system',
+          content: getTranslationSystemPrompt(),
+        },
+        {
+          role: 'user',
+          content: core,
+        },
+      ],
+    }),
     cache: 'no-store',
   });
 
-  const payload = await response.json() as YoudaoTranslateResponse;
+  const requestId = response.headers.get('x-request-id')?.trim() || undefined;
+  const rawPayload = await response.text();
+  const payload = parseJson<OpenAIChatCompletionResponse>(rawPayload);
 
   if (!response.ok) {
-    Logger.error('Translate', 'requestYoudaoTranslation', 'Youdao request failed', null, {
-      status: response.status,
-      statusText: response.statusText,
-      errorCode: payload.errorCode,
-    });
-    throw new TranslationRequestError(`Youdao translation request failed with status ${response.status}`, payload.errorCode);
-  }
+    const errorCode = payload?.error?.code != null ? String(payload.error.code) : undefined;
+    const message = payload?.error?.message || rawPayload.trim() || 'Unknown OpenAI error';
+    const retryAfterMs = parseRetryAfterMs(response.headers.get('retry-after'));
 
-  if (payload.errorCode !== '0') {
-    Logger.error('Translate', 'requestYoudaoTranslation', 'Youdao returned an error', null, payload);
+    Logger.error('Translate', 'requestOpenAITranslation', 'OpenAI request failed', null, {
+      status: response.status,
+      requestId,
+      errorCode,
+      message,
+    });
+
     throw new TranslationRequestError(
-      `Youdao translation failed with error code ${payload.errorCode || 'unknown'}`,
-      payload.errorCode,
+      `OpenAI translation request failed with status ${response.status}: ${message}`,
+      {
+        status: response.status,
+        errorCode,
+        requestId,
+        retryAfterMs,
+        retryable: isRetryableStatus(response.status),
+      },
     );
   }
 
-  const translatedText = payload.translation?.join('\n');
-  if (!translatedText) {
-    Logger.error('Translate', 'requestYoudaoTranslation', 'Youdao returned an invalid payload', null, payload);
-    throw new TranslationRequestError('Youdao translation returned an invalid payload');
+  const translatedCore = extractTranslatedText(payload);
+  if (!translatedCore) {
+    Logger.error('Translate', 'requestOpenAITranslation', 'OpenAI returned an invalid payload', null, {
+      requestId,
+      payload,
+    });
+    throw new TranslationRequestError('OpenAI translation returned an invalid payload', {
+      requestId,
+    });
   }
 
-  Logger.info('Translate', 'requestYoudaoTranslation', 'Youdao translation succeeded', {
-    from: getSourceLanguage(),
-    to: getTargetLanguage(),
-    source: summarizeText(text),
-    translated: summarizeText(translatedText),
+  const translatedText = `${leading}${translatedCore}${trailing}`;
+
+  Logger.info('Translate', 'requestOpenAITranslation', 'OpenAI translation succeeded', {
+    model: payload?.model || model,
+    requestId: payload?.id || requestId || null,
+    source: summarizeText(core),
+    translated: summarizeText(translatedCore),
   });
 
   return translatedText;
@@ -203,34 +300,36 @@ async function enqueueTranslationRequest<T>(task: () => Promise<T>): Promise<T> 
   }
 }
 
-async function requestYoudaoTranslation(text: string): Promise<string> {
+async function requestOpenAITranslation(text: string): Promise<string> {
   const maxRetries = getRetryCount();
   const baseDelayMs = getRetryBaseDelayMs();
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      return await enqueueTranslationRequest(() => executeYoudaoTranslation(text));
+      return await enqueueTranslationRequest(() => executeOpenAITranslation(text));
     } catch (error) {
-      const isRetryable =
-        error instanceof TranslationRequestError &&
-        (error.errorCode === '411' || error.errorCode === '412');
+      const isRetryable = !(error instanceof TranslationRequestError) || error.retryable;
 
       if (!isRetryable || attempt === maxRetries) {
         throw error;
       }
 
-      const delayMs = baseDelayMs * (attempt + 1);
-      Logger.warn('Translate', 'requestYoudaoTranslation', 'Youdao rate limit reached, retrying translation', {
-        errorCode: error.errorCode,
+      const delayMs = error instanceof TranslationRequestError && error.retryAfterMs
+        ? error.retryAfterMs
+        : baseDelayMs * (attempt + 1);
+
+      Logger.warn('Translate', 'requestOpenAITranslation', 'OpenAI rate limit or transient error, retrying translation', {
         attempt: attempt + 1,
         nextDelayMs: delayMs,
+        status: error instanceof TranslationRequestError ? error.status : null,
+        errorCode: error instanceof TranslationRequestError ? error.errorCode : null,
         text: summarizeText(text),
       });
       await sleep(delayMs);
     }
   }
 
-  throw new TranslationRequestError('Youdao translation retry loop exited unexpectedly');
+  throw new TranslationRequestError('OpenAI translation retry loop exited unexpectedly');
 }
 
 async function translateHtmlContent(html: string): Promise<string> {
@@ -240,6 +339,7 @@ async function translateHtmlContent(html: string): Promise<string> {
     segments: textSegmentCount,
     html: summarizeText(html),
   });
+
   const translatedSegments = await Promise.all(
     segments.map(async (segment) => {
       if (!segment || segment.startsWith('<')) {
@@ -250,7 +350,7 @@ async function translateHtmlContent(html: string): Promise<string> {
         return segment;
       }
 
-      return requestYoudaoTranslation(segment);
+      return requestOpenAITranslation(segment);
     }),
   );
 
@@ -278,13 +378,12 @@ export async function translateArticleToEnglish(article: {
     hasTitle: Boolean(article.title?.trim()),
     title: article.title ? summarizeText(article.title) : null,
     content: summarizeText(article.content),
-    from: getSourceLanguage(),
-    to: getTargetLanguage(),
+    model: getTranslateModel(),
   });
 
   try {
     const titleEn = article.title?.trim()
-      ? await requestYoudaoTranslation(article.title)
+      ? await requestOpenAITranslation(article.title.trim())
       : null;
     const contentEn = await translateHtmlContent(article.content);
 
@@ -293,6 +392,7 @@ export async function translateArticleToEnglish(article: {
       hasContentTranslation: Boolean(contentEn),
       titleTranslation: titleEn ? summarizeText(titleEn) : null,
       contentTranslation: contentEn ? summarizeText(contentEn) : null,
+      model: getTranslateModel(),
     });
 
     return {
@@ -305,6 +405,7 @@ export async function translateArticleToEnglish(article: {
       title: article.title ? summarizeText(article.title) : null,
       content: summarizeText(article.content),
       error: error instanceof Error ? error.message : String(error),
+      model: getTranslateModel(),
     });
     return {
       title: article.title?.trim() || null,
@@ -335,15 +436,15 @@ export async function runStartupTranslationProbe(): Promise<void> {
 
   Logger.info('Translate', 'runStartupTranslationProbe', 'Running startup translation probe', {
     probeText,
-    from: getSourceLanguage(),
-    to: getTargetLanguage(),
+    model: getTranslateModel(),
   });
 
   try {
-    const translated = await requestYoudaoTranslation(probeText);
+    const translated = await requestOpenAITranslation(probeText);
     Logger.info('Translate', 'runStartupTranslationProbe', 'Startup translation probe succeeded', {
       source: summarizeText(probeText),
       translated: summarizeText(translated),
+      model: getTranslateModel(),
     });
   } catch (error) {
     Logger.error('Translate', 'runStartupTranslationProbe', 'Startup translation probe failed', error);
