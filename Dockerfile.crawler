@@ -21,9 +21,12 @@ COPY docker/crawler/entrypoint.sh /usr/local/bin/crawler-entrypoint.sh
 COPY docker/crawler/run-crawler.sh /usr/local/bin/run-crawler.sh
 COPY docker/crawler-geekpark/entrypoint.sh /usr/local/bin/crawler-geekpark-entrypoint.sh
 COPY docker/crawler-geekpark/run-crawler.sh /usr/local/bin/run-crawler-geekpark.sh
+COPY docker/crawler-tidenews/entrypoint.sh /usr/local/bin/crawler-tidenews-entrypoint.sh
+COPY docker/crawler-tidenews/run-crawler.sh /usr/local/bin/run-crawler-tidenews.sh
 
 RUN chmod +x /usr/local/bin/crawler-entrypoint.sh /usr/local/bin/run-crawler.sh \
   /usr/local/bin/crawler-geekpark-entrypoint.sh /usr/local/bin/run-crawler-geekpark.sh \
+  /usr/local/bin/crawler-tidenews-entrypoint.sh /usr/local/bin/run-crawler-tidenews.sh \
   && mkdir -p /var/log/crawler
 
 ENTRYPOINT ["/usr/local/bin/crawler-entrypoint.sh"]
