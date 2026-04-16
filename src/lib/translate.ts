@@ -7,6 +7,7 @@ const STARTUP_PROBE_ONCE_KEY = '__AI_BLOG_TRANSLATION_STARTUP_PROBE_DONE__';
 const DEFAULT_RETRY_COUNT = 3;
 const DEFAULT_RETRY_BASE_DELAY_MS = 1500;
 const DEFAULT_REQUEST_INTERVAL_MS = 0;
+const DEFAULT_REQUEST_TIMEOUT_MS = 15000;
 const TRANSLATION_QUEUE_KEY = '__AI_BLOG_TRANSLATION_QUEUE__';
 
 export const DEFAULT_OPENAI_TRANSLATION_SYSTEM_PROMPT = [
@@ -41,6 +42,7 @@ interface TranslationRequestErrorOptions {
   requestId?: string;
   retryAfterMs?: number;
   retryable?: boolean;
+  details?: Record<string, unknown>;
 }
 
 export class TranslationRequestError extends Error {
@@ -49,6 +51,7 @@ export class TranslationRequestError extends Error {
   requestId?: string;
   retryAfterMs?: number;
   retryable: boolean;
+  details?: Record<string, unknown>;
 
   constructor(message: string, options: TranslationRequestErrorOptions = {}) {
     super(message);
@@ -58,6 +61,7 @@ export class TranslationRequestError extends Error {
     this.requestId = options.requestId;
     this.retryAfterMs = options.retryAfterMs;
     this.retryable = options.retryable ?? false;
+    this.details = options.details;
   }
 }
 
@@ -98,6 +102,11 @@ function getRetryBaseDelayMs(): number {
 function getRequestIntervalMs(): number {
   const value = Number.parseInt(process.env.OPENAI_TRANSLATE_REQUEST_INTERVAL_MS || '', 10);
   return Number.isFinite(value) && value >= 0 ? value : DEFAULT_REQUEST_INTERVAL_MS;
+}
+
+function getRequestTimeoutMs(): number {
+  const value = Number.parseInt(process.env.OPENAI_TRANSLATE_REQUEST_TIMEOUT_MS || '', 10);
+  return Number.isFinite(value) && value > 0 ? value : DEFAULT_REQUEST_TIMEOUT_MS;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -180,6 +189,157 @@ function isRetryableStatus(status: number): boolean {
   return status === 429 || status >= 500;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function getUnknownProperty(value: unknown, key: string): unknown {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  return Reflect.get(value, key);
+}
+
+function getStringProperty(value: unknown, key: string): string | undefined {
+  const raw = getUnknownProperty(value, key);
+  if (typeof raw === 'string') {
+    return raw;
+  }
+
+  if (typeof raw === 'number') {
+    return String(raw);
+  }
+
+  return undefined;
+}
+
+function getNumberProperty(value: unknown, key: string): number | undefined {
+  const raw = getUnknownProperty(value, key);
+  return typeof raw === 'number' ? raw : undefined;
+}
+
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message || error.name;
+  }
+
+  if (typeof error === 'string') {
+    return error;
+  }
+
+  return String(error);
+}
+
+function getErrorCause(error: unknown): unknown {
+  if (error instanceof Error && 'cause' in error) {
+    return error.cause;
+  }
+
+  return getUnknownProperty(error, 'cause');
+}
+
+function getErrorCode(error: unknown, depth = 0): string | undefined {
+  if (depth > 5 || error === null || error === undefined) {
+    return undefined;
+  }
+
+  const code =
+    getStringProperty(error, 'code') ||
+    getStringProperty(error, 'errno') ||
+    getStringProperty(error, 'type');
+  if (code) {
+    return code;
+  }
+
+  return getErrorCode(getErrorCause(error), depth + 1);
+}
+
+function getErrorDiagnostics(error: unknown, depth = 0): Record<string, unknown> | null {
+  if (depth > 4 || error === null || error === undefined) {
+    return null;
+  }
+
+  if (error instanceof TranslationRequestError) {
+    return {
+      name: error.name,
+      message: error.message,
+      status: error.status ?? null,
+      errorCode: error.errorCode ?? null,
+      requestId: error.requestId ?? null,
+      retryAfterMs: error.retryAfterMs ?? null,
+      retryable: error.retryable,
+      details: error.details ?? null,
+      stack: error.stack ?? null,
+    };
+  }
+
+  const diagnostics: Record<string, unknown> = {
+    name: error instanceof Error ? error.name : typeof error,
+    message: getErrorMessage(error),
+  };
+
+  for (const key of ['code', 'errno', 'type', 'syscall', 'address']) {
+    const value = getStringProperty(error, key);
+    if (value !== undefined) {
+      diagnostics[key] = value;
+    }
+  }
+
+  const port = getNumberProperty(error, 'port');
+  if (port !== undefined) {
+    diagnostics.port = port;
+  }
+
+  if (error instanceof Error && error.stack) {
+    diagnostics.stack = error.stack;
+  }
+
+  const cause = getErrorCause(error);
+  if (cause !== undefined) {
+    diagnostics.cause = getErrorDiagnostics(cause, depth + 1) ?? String(cause);
+  }
+
+  return diagnostics;
+}
+
+function getFailureCategory(error: unknown): string {
+  if (error instanceof TranslationRequestError) {
+    if (error.status !== undefined) {
+      return 'http_response_error';
+    }
+
+    if (error.errorCode === 'REQUEST_TIMEOUT') {
+      return 'request_timeout';
+    }
+
+    return 'transport_error';
+  }
+
+  return 'unknown_error';
+}
+
+function getTranslationErrorLog(error: unknown): Record<string, unknown> {
+  if (error instanceof TranslationRequestError) {
+    return {
+      name: error.name,
+      message: error.message,
+      status: error.status ?? null,
+      errorCode: error.errorCode ?? null,
+      requestId: error.requestId ?? null,
+      retryAfterMs: error.retryAfterMs ?? null,
+      retryable: error.retryable,
+      details: error.details ?? null,
+      diagnostics: getErrorDiagnostics(error),
+    };
+  }
+
+  return {
+    message: getErrorMessage(error),
+    diagnostics: getErrorDiagnostics(error),
+  };
+}
+
 async function executeOpenAITranslation(text: string): Promise<string> {
   const { leading, core, trailing } = splitEdgeWhitespace(text);
   if (!core) {
@@ -194,35 +354,83 @@ async function executeOpenAITranslation(text: string): Promise<string> {
   }
 
   const model = getTranslateModel();
+  const requestUrl = `${getOpenAIBaseUrl()}/chat/completions`;
+  const timeoutMs = getRequestTimeoutMs();
 
   Logger.info('Translate', 'requestOpenAITranslation', 'Requesting OpenAI translation', {
     model,
+    requestUrl,
+    timeoutMs,
     text: summarizeText(core),
   });
 
-  const response = await fetch(`${getOpenAIBaseUrl()}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0,
-      messages: [
-        {
-          role: 'system',
-          content: getTranslationSystemPrompt(),
-        },
-        {
-          role: 'user',
-          content: core,
-        },
-      ],
-    }),
-    cache: 'no-store',
-  });
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const startedAt = Date.now();
 
+  let response: Response;
+  try {
+    response = await fetch(requestUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0,
+        messages: [
+          {
+            role: 'system',
+            content: getTranslationSystemPrompt(),
+          },
+          {
+            role: 'user',
+            content: core,
+          },
+        ],
+      }),
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+  } catch (error) {
+    const durationMs = Date.now() - startedAt;
+    const failureMessage = timedOut
+      ? `OpenAI translation request timed out after ${timeoutMs}ms`
+      : `OpenAI translation request failed before receiving a response: ${getErrorMessage(error)}`;
+    const errorCode = timedOut ? 'REQUEST_TIMEOUT' : getErrorCode(error);
+    const details = {
+      failureCategory: timedOut ? 'request_timeout' : 'transport_error',
+      requestUrl,
+      model,
+      timeoutMs,
+      durationMs,
+      text: summarizeText(core),
+      diagnostics: getErrorDiagnostics(error),
+    };
+
+    Logger.error(
+      'Translate',
+      'requestOpenAITranslation',
+      'OpenAI request failed before receiving a response',
+      error,
+      details,
+    );
+
+    throw new TranslationRequestError(failureMessage, {
+      errorCode,
+      retryable: true,
+      details,
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+
+  const durationMs = Date.now() - startedAt;
   const requestId = response.headers.get('x-request-id')?.trim() || undefined;
   const rawPayload = await response.text();
   const payload = parseJson<OpenAIChatCompletionResponse>(rawPayload);
@@ -231,13 +439,20 @@ async function executeOpenAITranslation(text: string): Promise<string> {
     const errorCode = payload?.error?.code != null ? String(payload.error.code) : undefined;
     const message = payload?.error?.message || rawPayload.trim() || 'Unknown OpenAI error';
     const retryAfterMs = parseRetryAfterMs(response.headers.get('retry-after'));
-
-    Logger.error('Translate', 'requestOpenAITranslation', 'OpenAI request failed', null, {
+    const details = {
+      failureCategory: 'http_response_error',
+      requestUrl,
+      model,
+      durationMs,
+      requestId: requestId ?? null,
       status: response.status,
-      requestId,
-      errorCode,
-      message,
-    });
+      statusText: response.statusText,
+      retryAfterMs: retryAfterMs ?? null,
+      responseBodyPreview: rawPayload.trim().slice(0, 1000),
+      text: summarizeText(core),
+    };
+
+    Logger.error('Translate', 'requestOpenAITranslation', 'OpenAI request returned a non-success response', null, details);
 
     throw new TranslationRequestError(
       `OpenAI translation request failed with status ${response.status}: ${message}`,
@@ -247,18 +462,28 @@ async function executeOpenAITranslation(text: string): Promise<string> {
         requestId,
         retryAfterMs,
         retryable: isRetryableStatus(response.status),
+        details,
       },
     );
   }
 
   const translatedCore = extractTranslatedText(payload);
   if (!translatedCore) {
-    Logger.error('Translate', 'requestOpenAITranslation', 'OpenAI returned an invalid payload', null, {
-      requestId,
-      payload,
-    });
+    const details = {
+      failureCategory: 'invalid_payload',
+      requestUrl,
+      model,
+      durationMs,
+      requestId: requestId ?? null,
+      payloadPreview: rawPayload.trim().slice(0, 1000),
+      text: summarizeText(core),
+    };
+
+    Logger.error('Translate', 'requestOpenAITranslation', 'OpenAI returned an invalid payload', null, details);
+
     throw new TranslationRequestError('OpenAI translation returned an invalid payload', {
       requestId,
+      details,
     });
   }
 
@@ -266,6 +491,8 @@ async function executeOpenAITranslation(text: string): Promise<string> {
 
   Logger.info('Translate', 'requestOpenAITranslation', 'OpenAI translation succeeded', {
     model: payload?.model || model,
+    requestUrl,
+    durationMs,
     requestId: payload?.id || requestId || null,
     source: summarizeText(core),
     translated: summarizeText(translatedCore),
@@ -318,12 +545,13 @@ async function requestOpenAITranslation(text: string): Promise<string> {
         ? error.retryAfterMs
         : baseDelayMs * (attempt + 1);
 
-      Logger.warn('Translate', 'requestOpenAITranslation', 'OpenAI rate limit or transient error, retrying translation', {
+      Logger.warn('Translate', 'requestOpenAITranslation', 'OpenAI translation request failed and will be retried', {
         attempt: attempt + 1,
+        maxRetries,
         nextDelayMs: delayMs,
-        status: error instanceof TranslationRequestError ? error.status : null,
-        errorCode: error instanceof TranslationRequestError ? error.errorCode : null,
+        failureCategory: getFailureCategory(error),
         text: summarizeText(text),
+        error: getTranslationErrorLog(error),
       });
       await sleep(delayMs);
     }
@@ -404,8 +632,8 @@ export async function translateArticleToEnglish(article: {
     Logger.warn('Translate', 'translateArticleToEnglish', 'Translation failed, storing original article content', {
       title: article.title ? summarizeText(article.title) : null,
       content: summarizeText(article.content),
-      error: error instanceof Error ? error.message : String(error),
       model: getTranslateModel(),
+      error: getTranslationErrorLog(error),
     });
     return {
       title: article.title?.trim() || null,
@@ -437,6 +665,7 @@ export async function runStartupTranslationProbe(): Promise<void> {
   Logger.info('Translate', 'runStartupTranslationProbe', 'Running startup translation probe', {
     probeText,
     model: getTranslateModel(),
+    timeoutMs: getRequestTimeoutMs(),
   });
 
   try {
@@ -447,6 +676,10 @@ export async function runStartupTranslationProbe(): Promise<void> {
       model: getTranslateModel(),
     });
   } catch (error) {
-    Logger.error('Translate', 'runStartupTranslationProbe', 'Startup translation probe failed', error);
+    Logger.error('Translate', 'runStartupTranslationProbe', 'Startup translation probe failed', error, {
+      probeText,
+      model: getTranslateModel(),
+      error: getTranslationErrorLog(error),
+    });
   }
 }

@@ -1,8 +1,10 @@
 "use client";
 
 import { redirect } from 'next/navigation';
-import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+
+const PAGE_SIZE = 20;
 
 interface Article {
   id: number;
@@ -19,6 +21,20 @@ interface Category {
   name: string;
 }
 
+interface Pagination {
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}
+
+const DEFAULT_PAGINATION: Pagination = {
+  total: 0,
+  page: 1,
+  limit: PAGE_SIZE,
+  total_pages: 0,
+};
+
 export default function AuditPage() {
   const [articles, setArticles] = useState<Article[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -27,12 +43,13 @@ export default function AuditPage() {
   const [auditingId, setAuditingId] = useState<number | null>(null);
   const [comment, setComment] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pagination, setPagination] = useState<Pagination>(DEFAULT_PAGINATION);
 
-  useEffect(() => {
-    checkAuthAndFetchData();
-  }, []);
+  const fetchAuditPage = useCallback(async (targetPage: number) => {
+    setLoading(true);
+    setError(null);
 
-  const checkAuthAndFetchData = async () => {
     try {
       const token = localStorage.getItem('token');
       if (!token) {
@@ -61,32 +78,62 @@ export default function AuditPage() {
       }
 
       const [articlesResponse, categoriesResponse] = await Promise.all([
-        fetch('/api/audit/pending', {
+        fetch(`/api/audit/pending?page=${targetPage}&limit=${PAGE_SIZE}`, {
           headers: { 'Authorization': `Bearer ${token}` },
         }),
         fetch('/api/categories'),
       ]);
 
-      if (!articlesResponse.ok) throw new Error('Failed to fetch articles');
+      if (!articlesResponse.ok) {
+        throw new Error('Failed to fetch articles');
+      }
 
       const articlesData = await articlesResponse.json();
       const categoriesData = await categoriesResponse.json();
 
-      // /api/audit/pending 返回分页结构：{ data: { data: [...], pagination: {...} } }
-      // 取内层的 data 数组，避免 .map is not a function
-      setArticles(articlesData.data?.data || []);
-      setCategories(categoriesData.data || []);
+      const articlePayload = articlesData.data || {};
+      const nextArticles = Array.isArray(articlePayload.data) ? articlePayload.data as Article[] : [];
+      const nextPagination = articlePayload.pagination as Pagination | undefined;
+      const normalizedPagination: Pagination = nextPagination
+        ? {
+            total: Number(nextPagination.total) || 0,
+            page: Number(nextPagination.page) || targetPage,
+            limit: Number(nextPagination.limit) || PAGE_SIZE,
+            total_pages: Number(nextPagination.total_pages) || 0,
+          }
+        : DEFAULT_PAGINATION;
+
+      if (normalizedPagination.total_pages > 0 && targetPage > normalizedPagination.total_pages) {
+        setCurrentPage(normalizedPagination.total_pages);
+        return;
+      }
+
+      if (normalizedPagination.total_pages === 0 && targetPage !== 1) {
+        setCurrentPage(1);
+        return;
+      }
+
+      setArticles(nextArticles);
+      setPagination(normalizedPagination);
+      setCategories(Array.isArray(categoriesData.data) ? categoriesData.data as Category[] : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    void fetchAuditPage(currentPage);
+  }, [currentPage, fetchAuditPage]);
 
   const handleAudit = async (articleId: number, result: 'approved' | 'rejected') => {
     try {
       const token = localStorage.getItem('token');
-      if (!token) { redirect('/login'); return; }
+      if (!token) {
+        redirect('/login');
+        return;
+      }
 
       const response = await fetch(`/api/audit/${articleId}`, {
         method: 'POST',
@@ -97,16 +144,18 @@ export default function AuditPage() {
         body: JSON.stringify({
           result,
           comment,
-          ...(selectedCategoryId ? { category_id: parseInt(selectedCategoryId) } : {}),
+          ...(selectedCategoryId ? { category_id: parseInt(selectedCategoryId, 10) } : {}),
         }),
       });
 
-      if (!response.ok) throw new Error('Audit failed');
+      if (!response.ok) {
+        throw new Error('Audit failed');
+      }
 
-      checkAuthAndFetchData();
       setAuditingId(null);
       setComment('');
       setSelectedCategoryId('');
+      await fetchAuditPage(currentPage);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
     }
@@ -123,6 +172,11 @@ export default function AuditPage() {
       setSelectedCategoryId('');
     }
   };
+
+  const showingStart = pagination.total === 0 ? 0 : (pagination.page - 1) * pagination.limit + 1;
+  const showingEnd = pagination.total === 0
+    ? 0
+    : Math.min(pagination.page * pagination.limit, pagination.total);
 
   if (loading) {
     return (
@@ -163,10 +217,15 @@ export default function AuditPage() {
       </div>
 
       <div className="bg-white rounded-lg shadow-md p-6">
-        <h2 className="text-xl font-semibold mb-4">
-          Pending Articles
-          <span className="ml-2 text-sm font-normal text-gray-500">({articles.length} total)</span>
-        </h2>
+        <div className="flex flex-col gap-2 mb-4 md:flex-row md:items-end md:justify-between">
+          <h2 className="text-xl font-semibold">
+            Pending Articles
+            <span className="ml-2 text-sm font-normal text-gray-500">({pagination.total} total)</span>
+          </h2>
+          <div className="text-sm text-gray-500">
+            Showing {showingStart}-{showingEnd} of {pagination.total}
+          </div>
+        </div>
 
         {articles.length === 0 ? (
           <div className="text-center py-8 text-gray-500">No pending articles</div>
@@ -261,6 +320,30 @@ export default function AuditPage() {
                 )}
               </div>
             ))}
+          </div>
+        )}
+
+        {pagination.total_pages > 1 && (
+          <div className="mt-6 flex items-center justify-between border-t border-gray-200 pt-4">
+            <div className="text-sm text-gray-500">
+              Page {pagination.page} of {pagination.total_pages}
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                disabled={pagination.page <= 1}
+                className="px-4 py-2 rounded border border-gray-300 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Previous
+              </button>
+              <button
+                onClick={() => setCurrentPage((page) => Math.min(pagination.total_pages, page + 1))}
+                disabled={pagination.page >= pagination.total_pages}
+                className="px-4 py-2 rounded border border-gray-300 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Next
+              </button>
+            </div>
           </div>
         )}
       </div>
