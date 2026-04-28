@@ -104,6 +104,15 @@ function getRequestIntervalMs(): number {
   return Number.isFinite(value) && value >= 0 ? value : DEFAULT_REQUEST_INTERVAL_MS;
 }
 
+function getContentCountLimit(): number {
+  const value = Number.parseInt(process.env.CONTENT_COUNT_LIMIT || '', 10);
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function getPlainTextLength(content: string): number {
+  return content.replace(/<[^>]+>/g, '').replace(/\s+/g, '').length;
+}
+
 function getRequestTimeoutMs(): number {
   const value = Number.parseInt(process.env.OPENAI_TRANSLATE_REQUEST_TIMEOUT_MS || '', 10);
   return Number.isFinite(value) && value > 0 ? value : DEFAULT_REQUEST_TIMEOUT_MS;
@@ -600,6 +609,22 @@ export async function translateArticleToEnglish(article: {
       content: article.content,
       translationApplied: false,
     };
+  }
+
+  const contentLimit = getContentCountLimit();
+  if (contentLimit > 0) {
+    const contentLength = getPlainTextLength(article.content);
+    if (contentLength <= contentLimit) {
+      Logger.info('Translate', 'translateArticleToEnglish', 'Skip translation because content length is within CONTENT_COUNT_LIMIT', {
+        contentLength,
+        contentLimit,
+      });
+      return {
+        title: article.title?.trim() || null,
+        content: article.content,
+        translationApplied: false,
+      };
+    }
   }
 
   Logger.info('Translate', 'translateArticleToEnglish', 'Starting article translation', {
