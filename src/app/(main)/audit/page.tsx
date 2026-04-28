@@ -161,6 +161,29 @@ export default function AuditPage() {
     }
   };
 
+  const handleClearAll = async () => {
+    if (!window.confirm('确定要清空所有文章吗？此操作不可恢复！')) return;
+
+    const token = localStorage.getItem('token');
+    if (!token) {
+      redirect('/login');
+      return;
+    }
+
+    const response = await fetch('/api/articles', {
+      method: 'DELETE',
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+
+    if (!response.ok) {
+      setError('Clear all articles failed');
+      return;
+    }
+
+    setCurrentPage(1);
+    await fetchAuditPage(1);
+  };
+
   const toggleAuditPanel = (articleId: number) => {
     if (auditingId === articleId) {
       setAuditingId(null);
@@ -203,7 +226,13 @@ export default function AuditPage() {
     <div className="container mx-auto px-4 md:px-6 lg:px-12 py-8">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold">Article Review</h1>
-        <div className="flex gap-4">
+        <div className="flex gap-4 items-center">
+          <button
+            onClick={handleClearAll}
+            className="text-sm px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded"
+          >
+            Clear All Articles
+          </button>
           <Link href="/admin/categories" className="text-sm text-blue-600 hover:underline">
             Manage Categories
           </Link>

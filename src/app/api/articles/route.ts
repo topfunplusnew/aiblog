@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { adminOrBotMiddleware } from '@/lib/auth';
+import { adminMiddleware, adminOrBotMiddleware } from '@/lib/auth';
 import { dbOperations } from '@/lib/db';
 import { successResponse, invalidParamsResponse } from '@/lib/response';
 import Logger from '@/lib/logger';
@@ -82,6 +82,21 @@ export async function POST(req: NextRequest) {
     if (error instanceof TranslationRequestError) {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
+    return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
+  }
+}
+
+/** 清空所有文章（仅管理员），同时清理审核日志与爬取项的文章引用 */
+export async function DELETE(req: NextRequest) {
+  const authResult = await adminMiddleware(req);
+  if (authResult instanceof NextResponse) return authResult;
+
+  try {
+    const deleted = dbOperations.article.deleteAll();
+    Logger.info('Article', 'DELETE', '管理员清空所有文章', { deleted });
+    return NextResponse.json(successResponse({ deleted }, '已清空所有文章'));
+  } catch (error) {
+    Logger.error('Article', 'DELETE', '清空文章异常', error);
     return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
   }
 }

@@ -376,6 +376,16 @@ export const dbOperations = {
       return result.changes > 0;
     },
 
+    /** 清空所有文章（同时清理审核日志与爬取项的文章引用） */
+    deleteAll: (): number => {
+      const clear = db.transaction(() => {
+        db.prepare('DELETE FROM audit_logs').run();
+        db.prepare('UPDATE crawl_items SET article_id = NULL').run();
+        return db.prepare('DELETE FROM articles').run().changes;
+      });
+      return clear() as number;
+    },
+
     /** 增加文章浏览次数 */
     incrementViewCount: (id: number): boolean => {
       const stmt = db.prepare(`
